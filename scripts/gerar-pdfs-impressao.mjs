@@ -32,7 +32,7 @@ function indexPage(items) {
   const cards = items.map(it => {
     const url = `${SITE}/impressao/${it.file}`;
     const text = `Olá! Aqui é da clínica Ana Maria Jacob. Segue a versão para imprimir do documento "${it.title}":\n${url}\n\nSe preferir, preencha pelo celular: ${SITE}/fichas/`;
-    return `<article class="impressao-card" data-kind="${esc(it.kind)}"><span class="eyebrow">${esc(kindName[it.kind] || it.kind)}</span><h2>${esc(it.title)}</h2><p>${it.pages ? it.pages + ' página(s) · ' : ''}PDF para imprimir e preencher à mão.</p><div class="impressao-acoes"><a class="button button-small" href="/impressao/${esc(it.file)}" target="_blank" rel="noopener">Abrir PDF</a><a class="text-link" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp ↗</a></div></article>`;
+    return `<article class="impressao-card" data-kind="${esc(it.kind)}"><span class="eyebrow">${esc(kindName[it.kind] || it.kind)}</span><h2>${esc(it.title)}</h2><p>${it.pages ? it.pages + ' página(s) · ' : ''}PDF para imprimir e preencher à mão.</p><div class="impressao-acoes"><a class="button button-small" href="/impressao/${esc(it.file)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a><a class="text-link" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp ↗</a></div></article>`;
   }).join('\n');
   return `<!doctype html>
 <html lang="pt-BR">
@@ -42,18 +42,27 @@ function indexPage(items) {
 <title>Fichas para imprimir | AMJ — Ana Maria Jacob</title>
 <meta name="description" content="Versões em PDF da ficha de anamnese e dos termos de consentimento da Ana Maria Jacob Estética, para imprimir e preencher em papel.">
 <link rel="canonical" href="${SITE}/impressao/">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#FFFDF9">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="Ana Maria Jacob — Estética Avançada">
+<meta property="og:title" content="Fichas para imprimir | AMJ — Ana Maria Jacob">
+<meta property="og:description" content="Versões em PDF da ficha de anamnese e dos termos de consentimento da clínica Ana Maria Jacob para imprimir.">
+<meta property="og:url" content="${SITE}/impressao/">
+<meta property="og:image" content="${SITE}/assets/ana-maria-retrato-20261015.jpg">
 <link rel="icon" href="/assets/icons/ana-site-32-v1.png">
+<link rel="apple-touch-icon" href="/assets/icons/ana-site-180-v1.png">
+<link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/assets/amj-cormorant-20261015.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/assets/amj-editorial-20261104.css">
 <link rel="stylesheet" href="/fichas/fichas.css">
 <style>
 .impressao-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-top:28px}
-.impressao-card{border:1px solid #e9e1e5;border-radius:22px;padding:22px;background:#fff}
-.impressao-card h2{font-size:22px;margin:6px 0 8px}.impressao-card p{margin:0 0 14px;color:#58454e}
+.impressao-card{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--paper)}
+.impressao-card h2{font-size:24px;margin:6px 0 8px}.impressao-card p{margin:0 0 14px;color:var(--muted)}
 .impressao-acoes{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.impressao-nota{margin-top:36px;color:#58454e;max-width:760px}
+.impressao-nota{margin-top:36px;color:var(--muted);max-width:760px}
 </style>
 <script src="/assets/amj-editorial-20261104.js" defer></script>
 </head>
@@ -81,7 +90,8 @@ ${cards}
 <footer class="footer">
 <div><a class="footer-name" href="/">Ana Maria Jacob</a><p>Farmacêutica · CRF/MG 40880</p><p>Rua Clotildes Borges, 370 · sala 504<br>Integral Control · Jardim da Cidade<br>Betim/MG · CEP 32604-288</p><p>Segunda a sexta, das 8h às 18h<br>Atendimento com hora marcada.</p></div>
 <div><h2>Vamos conversar</h2><a href="https://wa.me/${WHATSAPP}" target="_blank" rel="noopener noreferrer">WhatsApp · (31) 99584-4803 ↗</a><a href="https://www.instagram.com/anamariajacob/" target="_blank" rel="noopener noreferrer">Instagram · @anamariajacob ↗</a><a href="mailto:contato@anamariajacob.com.br">contato@anamariajacob.com.br</a></div>
-<div><h2>Para seu atendimento</h2><a href="/fichas/">Minhas fichas</a><a href="/anamnese/">Ficha de anamnese</a><a href="/impressao/">Fichas para imprimir</a><a href="/tratamentos/#pos-procedimento">Cuidados e retorno</a></div>
+<div><h2>Para seu atendimento</h2><a href="/fichas/">Minhas fichas</a><a href="/anamnese/">Ficha de anamnese</a><a href="/impressao/">Fichas para imprimir</a><a href="/tratamentos/#pos-procedimento">Cuidados e retorno</a><a href="/app/" rel="nofollow">Área da equipe</a></div>
+<p class="footer-bottom">© 2026 Ana Maria Jacob Estética. Ana Maria Costa Jacob Neri.<br><span id="privacidade">Informações de saúde devem ser enviadas pelos formulários da clínica. WhatsApp para dúvidas gerais e horários.</span></p>
 </footer>
 </body>
 </html>

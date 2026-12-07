@@ -26,9 +26,10 @@ export function createPostalCodeClient({fetchImpl=(...args)=>globalThis.fetch(..
   catch(error){if(error instanceof PostalCodeError)throw error;throw new PostalCodeError(signal?.aborted?'aborted':'unavailable');}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
  }
- return {lookup};
+ return {lookup,clearCache(){cache.clear();}};
 }
 const defaultClient=createPostalCodeClient();
+export function clearPostalCodeCache(){defaultClient.clearCache();}
 
 /** Preserves edits made while a request is pending and cancels on save/close. */
 export function mountPostalCodeLookup(form,{client=defaultClient,canApply=()=>true}={}){

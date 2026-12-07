@@ -1,4 +1,4 @@
-.ag-module{--ag-ink:#2b222a;--ag-muted:#6a5d65;--ag-rose:#913d59;--ag-deep:#63283f;--ag-line:#e7d8df;--ag-soft:#f7e9ee;display:grid;gap:19px;min-width:0;color:var(--ag-ink);font:14px/1.6 "Segoe UI",Arial,sans-serif}
+.ag-module{--ag-ink:var(--amj-ink,#32251f);--ag-muted:var(--amj-muted,#6d5f57);--ag-rose:var(--amj-rose-deep,#7a344b);--ag-deep:#5a2437;--ag-line:var(--amj-line,#e7ddd1);--ag-soft:var(--amj-rose-soft,#f9eef1);display:grid;gap:19px;min-width:0;color:var(--ag-ink);font:14px/1.6 var(--amj-font-sans,Poppins,"Segoe UI",sans-serif)}
 .ag-module svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
 .ag-module :is(button,input,select){font-family:inherit}
 .ag-module :is(button,input,select):focus-visible{outline:3px solid #9b405b;outline-offset:3px}
@@ -7,7 +7,7 @@
 .ag-topbar{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
 .ag-period{min-width:0;flex:1}
 .ag-kicker{display:block;font-size:12px;font-weight:650;color:var(--ag-rose);margin-bottom:4px}
-.ag-module .ag-period h2{font:650 25px/1.3 "Segoe UI",Arial,sans-serif;color:var(--ag-ink);letter-spacing:-.03em;margin:0;text-transform:none;overflow-wrap:anywhere}
+.ag-module .ag-period h2{font:500 28px/1.15 var(--amj-font-serif,Cormorant,Georgia,serif);color:var(--ag-ink);letter-spacing:-.02em;margin:0;text-transform:none;overflow-wrap:anywhere}
 .ag-period h2::first-letter{text-transform:uppercase}
 .ag-period p{font-size:13px;line-height:1.6;color:var(--ag-muted);margin:6px 0 0}
 .ag-top-actions{display:flex;gap:13px;align-items:center;flex-wrap:wrap}
@@ -50,7 +50,7 @@
 .ag-time strong{font-size:21px;font-weight:700;line-height:1.3}
 .ag-time span{font-size:12px;line-height:1.4}
 .ag-person{min-width:0}
-.ag-module .ag-person h3{font:650 16px/1.4 "Segoe UI",Arial,sans-serif;letter-spacing:-.015em;color:var(--ag-ink);margin:0 0 4px;overflow-wrap:anywhere}
+.ag-module .ag-person h3{font:600 16px/1.4 var(--amj-font-sans,Poppins,"Segoe UI",sans-serif);letter-spacing:-.015em;color:var(--ag-ink);margin:0 0 4px;overflow-wrap:anywhere}
 .ag-person p{font-size:14px;line-height:1.5;margin:3px 0;overflow-wrap:anywhere}
 .ag-person .ag-service{color:var(--tone-ink);font-weight:550}
 .ag-type{display:inline-flex;font-size:12px;line-height:1.5;font-weight:650;color:var(--tone-ink);margin-bottom:2px}

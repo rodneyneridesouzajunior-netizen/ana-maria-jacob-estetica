@@ -1,5 +1,9 @@
 User-agent: *
 Allow: /
 Disallow: /painel/
+Disallow: /impressao/*.pdf
+Disallow: /scripts/
+Disallow: /supabase/
+Disallow: /docs/
 
 Sitemap: https://anamariajacob.com.br/sitemap.xml

@@ -19,8 +19,10 @@ export function mountCloudBackup(host,{readSnapshot,clinicId,getClinicId=()=>cli
   host.innerHTML=`<section class="card card-body feature-section" aria-labelledby="${id}-title" data-cloud-backup>
     <h2 id="${id}-title">Cópia de segurança da clínica</h2>
     <p>Exporte os dados do aplicativo e as fotografias privadas em um arquivo protegido por senha.</p>
-    <p class="small-label">Inclui pacientes, agenda, registros de atendimento, mapas de pontos, comparações, catálogo, estoque, financeiro e rascunhos presentes no workspace, além das fotos originais e prévias. Os PDFs oficiais de anamnese e consentimento e a auditoria do servidor ficam fora desta cópia. Este arquivo não os restaura.</p>
-    <p class="small-label">Esta tela exporta e verifica arquivos; não substitui nem restaura dados no servidor. Limite atual: 80 MB de fotos, somando originais e prévias.</p>
+    <details class="amj-inline-help"><summary>O que entra e o que fica fora da cópia</summary>
+      <p class="small-label">Inclui pacientes, agenda, registros de atendimento, mapas de pontos, comparações, catálogo, estoque, financeiro e rascunhos presentes no aplicativo, além das fotos originais e prévias. Os PDFs oficiais de anamnese e consentimento e a auditoria do servidor ficam fora desta cópia. Este arquivo não os restaura.</p>
+      <p class="small-label">Esta tela exporta e verifica arquivos; não substitui nem restaura dados no servidor. Limite atual: 80 MB de fotos, somando originais e prévias.</p>
+    </details>
     <form data-cloud-backup-export autocomplete="off">
       <h3>Exportar arquivo protegido</h3>
       <div class="field-grid">

@@ -24,9 +24,9 @@ const definitiveLinkRejection=(status,result)=>plain(result)&&result.ok===false&
 // contain private paths), and do not mistake an unavailable historical PDF for CAS.
 const READ_ERRORS=Object.freeze({
  document_source_changed:[409,'O documento foi alterado desde a consulta. Atualize a lista e abra novamente.'],
- document_not_ready:[409,'Este registro ainda não tem um PDF disponível para leitura. Confira o original no painel operacional.'],
- document_integrity_invalid:[[409,422],'O arquivo não passou na conferência de integridade. O original foi preservado; confira-o no painel operacional.'],
- document_file_missing:[404,'O PDF registrado não foi encontrado no armazenamento. Confira o original no painel operacional.'],
+ document_not_ready:[409,'Este registro ainda não tem um PDF disponível para leitura. Tente atualizar em instantes.'],
+ document_integrity_invalid:[[409,422],'O arquivo não passou na conferência de integridade. O original foi preservado no servidor.'],
+ document_file_missing:[404,'O PDF registrado não foi encontrado no armazenamento. Atualize a lista ou confira em Conta e suporte.'],
 });
 const assertPayload=(v,allowed)=>{if(!plain(v)||Object.keys(v).some(k=>!allowed.includes(k)))throw failure('invalid_payload','Os filtros desta consulta não são válidos.');};
 function binding(v){if(!id(v.patient_id)||!id(v.visit_id))throw failure('invalid_context','Selecione uma paciente e uma consulta salvas.');return{patient_id:v.patient_id,visit_id:v.visit_id};}
@@ -66,7 +66,7 @@ export function createClinicalBridgeService({session,request,fetchImpl=globalThi
         if(!response.ok){
           const rejected=write&&definitiveLinkRejection(response.status,result);
           const knownRead=!write&&plain(result)&&result.ok===false&&[].concat(READ_ERRORS[result.codigo]?.[0]||[]).includes(response.status)?READ_ERRORS[result.codigo]:null;
-          const message=knownRead?knownRead[1]:write&&!rejected?'O resultado do vínculo não foi confirmado. Confira a gravação antes de repetir.':response.status===409?'O original ou o contexto mudou. Preserve a seleção e atualize a consulta antes de tentar novamente.':response.status===422?(write?'O servidor recusou o vínculo. Confira identidade, recebimento e situação do original.':'Os filtros ou a consulta não foram aceitos pelo serviço.'):response.status===404?'O registro ou a consulta ainda não está disponível neste serviço. Use o painel operacional.':write?'O servidor recusou este envio. Confira os dados antes de continuar.':'Não foi possível consultar os registros. Tente atualizar ou use o painel operacional.';
+          const message=knownRead?knownRead[1]:write&&!rejected?'O resultado do vínculo não foi confirmado. Confira a gravação antes de repetir.':response.status===409?'O original ou o contexto mudou. Preserve a seleção e atualize a consulta antes de tentar novamente.':response.status===422?(write?'O servidor recusou o vínculo. Confira identidade, recebimento e situação do original.':'Os filtros ou a consulta não foram aceitos pelo serviço.'):response.status===404?'O registro ou a consulta ainda não está disponível neste serviço. Atualize a lista e tente novamente.':write?'O servidor recusou este envio. Confira os dados antes de continuar.':'Não foi possível consultar os registros. Tente atualizar ou verifique sua conexão.';
           throw Object.assign(failure(knownRead?result.codigo:`http_${response.status}`,message,{status:response.status,uncertain:write&&!rejected}),{definitiveLinkRejection:rejected});
         }
       }

@@ -5,7 +5,8 @@ const modeText=(local,connected)=>isConnected()?connected:local;
 import {WEEKDAYS,CLINIC_ROLES,DEFAULT_PROFESSIONAL_ID,clinicConfig,attendingProfessionals,professionalName,effectiveProfessional,parseBreaks,saveClinicSettings,saveProfessional,saveHoliday,saveBlock,getAvailableSlots,scheduleClinicAppointment,pendingReturns,cancelExpectedReturn,saveMonthlyGoal,getMonthlyGoal,saveClinicPreferences,getClinicAlerts,dismissClinicAlert,ensureClinic,clinicScheduleWarnings} from './clinic-domain.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=value=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(value/100);
+const moneyFmt=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const money=value=>moneyFmt.format(value/100);
 const prettyDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):'Data indisponível';
 const option=(value,label,selected)=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`;
 const input=(label,name,value='',type='text',attrs='')=>`<label class="clinic-field"><span>${esc(label)}</span><input type="${type}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
@@ -14,7 +15,7 @@ const feedback=()=>'<p class="clinic-feedback" data-clinic-feedback role="alert"
 const submit=label=>`<div class="clinic-form-actions"><button class="primary" type="submit">${label}</button></div>`;
 const form=(name,content)=>`<form data-clinic-form="${name}">${content}${feedback()}</form>`;
 const section=(title,description,content,open=false)=>`<details class="card clinic-section" data-clinic-section="${esc(title)}" ${open?'open':''}><summary><span><strong>${title}</strong><small>${description}</small></span><span aria-hidden="true" class="clinic-disclosure">＋</span></summary><div class="clinic-section-body">${content}</div></details>`;
-const personOptions=(state,selected)=>`<option value="">Selecione a paciente</option>${(state.patients||[]).map(p=>option(p.id,p.name,selected)).join('')}`;
+const personOptions=(state,selected)=>`<option value="">Selecione a paciente</option>${(state.patients||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR')).map(p=>option(p.id,p.name,selected)).join('')}`;
 export function professionalOptions(state,selected=DEFAULT_PROFESSIONAL_ID,{includeAll=false,includeInactive=false}={}){
   const people=includeInactive?clinicConfig(state).professionals:attendingProfessionals(state);
   return(includeAll?option('','Toda a clínica',selected):'')+people.map(p=>option(p.id,p.name+(!p.active?' · inativo':''),selected)).join('');

@@ -56,6 +56,6 @@ test('modo conectado preserva conteúdo e impede assinatura demo, inclusive em f
  assert.match(catalogPage(state,{section:'overview'}),/Gravações confirmadas no servidor da clínica/);assert.doesNotMatch(catalogPage(state,{section:'overview'}),/[Hh]omologação/);
  printable('Teste',`<p>${userText}</p>`);assert.match(printed,/Exportação para conferência/);assert.doesNotMatch(printed,/homologação/);assert.ok(printed.includes(userText));
  const proposal={patientId:'demo-marina',title:'Teste',version:1,status:'rascunho',items:[{id:'item',procedureId:'procedure',name:'Item local',sessions:1,unitPrice:10000,unitCost:1000}],notes:userText,discountBps:0};
- const quoteHTML=quoteDocumentHTML(state,proposal);assert.match(quoteHTML,/HOMOLOGAÇÃO CONECTADA/);assert.ok(quoteHTML.includes('piloto local, neste navegador, demonstração &lt;preservar&gt;.'));
+ const quoteHTML=quoteDocumentHTML(state,proposal);assert.match(quoteHTML,/PROPOSTA PERSONALIZADA/);assert.doesNotMatch(quoteHTML,/HOMOLOGAÇÃO|DADOS DE TESTE/i);assert.ok(quoteHTML.includes('piloto local, neste navegador, demonstração &lt;preservar&gt;.'));
  assert.equal(state.patients[0].notes,userText);assert.equal(document.snapshot.body,userText);assert.equal(document.status,'rascunho');assert.equal(mutations,0);
 });

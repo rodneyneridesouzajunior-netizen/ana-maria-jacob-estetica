@@ -6,8 +6,8 @@
   "start_url": "/painel/piloto-simples/connected.html?source=homescreen",
   "scope": "/painel/piloto-simples/",
   "display": "standalone",
-  "background_color": "#FCFBFA",
-  "theme_color": "#191719",
+  "background_color": "#FAF7F2",
+  "theme_color": "#FAF7F2",
   "icons": [
     {
       "src": "/assets/icons/ana-app-192-v1.png",

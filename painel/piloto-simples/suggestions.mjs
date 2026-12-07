@@ -58,5 +58,12 @@ export function installSuggestions(getState, root = globalThis.document) {
   scan(root.body);
   const observer = new root.defaultView.MutationObserver(records => { for (const r of records) r.addedNodes.forEach(scan); });
   observer.observe(root.body, {childList: true, subtree: true});
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    for (const list of lists.values()) {
+      list.replaceChildren();
+      list.remove();
+    }
+    lists.clear();
+  };
 }
