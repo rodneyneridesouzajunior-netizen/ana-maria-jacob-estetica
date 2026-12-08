@@ -468,9 +468,7 @@ export function getSmartClinicRadar(state,now=new Date()){
       patientName,
       remainingSessions:openSessions,
       pendingDeliveries,
-      whatsappUrl:needsSessions
-        ?whatsappReturnReview(patient?.phone,patientName)
-        :whatsappGeneralContact(patient?.phone,patientName),
+      whatsappUrl:whatsappQuoteFollowUp(patient?.phone,patientName),
       whatsappLabel:'WhatsApp',
       actionHref:`#orcamentos/${encodeURIComponent(quote.patientId)}`,
       actionLabel:'Ver proposta',
