@@ -44,3 +44,35 @@ export function whatsappSiteRequestContact(phone,fullName=''){
   const greeting=first?`Olá, ${first}!`:'Olá!';
   return whatsappUrl(phone,`${greeting} Aqui é da clínica Ana Maria Jacob. Recebemos seu pedido de avaliação pelo site e gostaríamos de combinar o melhor dia e horário para você.`);
 }
+
+export function whatsappPostCareCheckIn(phone,patientName=''){
+  const first=firstName(patientName);
+  const greeting=first?`Olá, ${first}!`:'Olá!';
+  return whatsappUrl(phone,`${greeting} Aqui é da clínica Ana Maria Jacob. Passando para saber como você está após seu atendimento e lembrar que estamos à disposição caso precise de qualquer orientação. Por favor, não envie informações de saúde pelo WhatsApp.`);
+}
+
+export function whatsappReturnReview(phone,patientName=''){
+  const first=firstName(patientName);
+  const greeting=first?`Olá, ${first}!`:'Olá!';
+  return whatsappUrl(phone,`${greeting} Aqui é da clínica Ana Maria Jacob. Está chegando o período da sua revisão pós-atendimento e gostaríamos de agendar o melhor dia e horário para você. Por favor, não envie informações de saúde pelo WhatsApp.`);
+}
+
+export function whatsappProcedureRenewal(phone,patientName=''){
+  const first=firstName(patientName);
+  const greeting=first?`Olá, ${first}!`:'Olá!';
+  return whatsappUrl(phone,`${greeting} Aqui é da clínica Ana Maria Jacob. Tudo bem? Passando com carinho porque já está na época do seu retorno de acompanhamento periódico na clínica. Quando preferir, combinamos o melhor horário para você. Por favor, não envie informações de saúde pelo WhatsApp.`);
+}
+
+export function whatsappQuoteFollowUp(phone,patientName=''){
+  const first=firstName(patientName);
+  const greeting=first?`Olá, ${first}!`:'Olá!';
+  return whatsappUrl(phone,`${greeting} Aqui é da clínica Ana Maria Jacob. Passando para saber se você conseguiu avaliar a proposta de cuidados que preparamos para você e se podemos ajudar com alguma dúvida. Por favor, não envie informações de saúde pelo WhatsApp.`);
+}
+
+export function whatsappBillingReminder(phone,patientName='',{dueDate=''}={}){
+  const first=firstName(patientName);
+  const greeting=first?`Olá, ${first}!`:'Olá!';
+  const day=brDate(dueDate);
+  const when=day?`com vencimento em ${day}`:'registrado na clínica';
+  return whatsappUrl(phone,`${greeting} Aqui é da clínica Ana Maria Jacob. Passando com gentileza para lembrar sobre o lançamento ${when}. Se já tiver realizado o pagamento ou precisar de apoio, é só nos avisar por aqui. Por favor, não envie informações de saúde pelo WhatsApp.`);
+}

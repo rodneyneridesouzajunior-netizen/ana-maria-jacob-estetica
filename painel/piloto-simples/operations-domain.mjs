@@ -29,6 +29,29 @@ export function contribution(total,cost){money(total);money(cost);return{total,c
 
 // Optional catalog metadata. Reuse the existing exact four-decimal quantity rules.
 export function packageQuantity(value){if(value===null||value===undefined||typeof value==='string'&&!value.trim())return null;try{return stockQuantity(stockUnits(value));}catch{fail('Quantidade por embalagem deve ser positiva, com até quatro casas decimais (ex.: 2,5).');}}
+export function minStockQuantity(value){if(value===null||value===undefined||typeof value==='string'&&!value.trim())return null;try{return stockQuantity(stockUnits(value));}catch{fail('Estoque mínimo deve ser positivo, com até quatro casas decimais (ex.: 2,5).');}}
+export function normalizeProcedureSupplies(supplies,products=[],{requireActive=false,allowedInactiveIds=new Set()}={}){
+  if(supplies===null||supplies===undefined)return [];
+  if(!Array.isArray(supplies)||supplies.length>12)fail('Insumos padrão do procedimento devem ter até 12 itens.');
+  const seen=new Set();
+  return supplies.map(entry=>{
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))fail('Insumo padrão do procedimento inválido.');
+    const productId=identifier(entry.productId);if(seen.has(productId))fail('Produto repetido nos insumos padrão do procedimento.');seen.add(productId);
+    const product=products.find(x=>x.id===productId);if(!product)fail('Produto do insumo padrão não encontrado.');
+    if(requireActive&&product.active===false&&!allowedInactiveIds.has(productId))fail('Cadastro inativo.');
+    const quantityUnits=stockUnits(entry.quantity);if(entry.quantityUnits!==undefined&&entry.quantityUnits!==quantityUnits)fail('Quantidade do insumo padrão inconsistente.');
+    const unit=entry.unit===undefined?product.unit:entry.unit;if(!PRODUCT_UNITS.includes(unit)||unit!==product.unit)fail('Unidade do insumo padrão incompatível com o produto.');
+    return{productId,unit,quantity:stockQuantity(quantityUnits),quantityUnits};
+  });
+}
+export function suggestFefoLots(state,productId,desiredUnits,today){
+  const refDay=validDate(today),product=(state?.products||[]).find(p=>p.id===productId&&p.active!==false);if(!product)return [];
+  const eligible=(state?.stockLots||[]).filter(l=>l.productId===product.id&&l.active!==false&&l.unit===product.unit&&l.balanceUnits>0&&l.expiry>=refDay).slice().sort((a,b)=>a.expiry.localeCompare(b.expiry)||(a.balanceUnits-b.balanceUnits)||String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.code||'').localeCompare(String(b.code||''),'pt-BR')||a.id.localeCompare(b.id));
+  if(desiredUnits===undefined||desiredUnits===null)return eligible.map(l=>({lotId:l.id,productId:product.id,productName:product.name,brand:product.brand||'',lotCode:l.code,expiry:l.expiry,unit:l.unit,unitCost:l.unitCost,balanceUnits:l.balanceUnits,initialUnits:l.initialUnits??l.balanceUnits,units:l.balanceUnits,quantity:stockQuantity(l.balanceUnits)}));
+  let remaining=integer(desiredUnits,1,1000000000000,'Quantidade desejada');const allocations=[];
+  for(const l of eligible){if(remaining<=0)break;const take=Math.min(remaining,l.balanceUnits);allocations.push({lotId:l.id,productId:product.id,productName:product.name,brand:product.brand||'',lotCode:l.code,expiry:l.expiry,unit:l.unit,unitCost:l.unitCost,balanceUnits:l.balanceUnits,initialUnits:l.initialUnits??l.balanceUnits,units:take,quantity:stockQuantity(take),partial:take<desiredUnits});remaining-=take;}
+  return allocations;
+}
 export function productUnitCost(packageCost,quantity){const cost=money(packageCost),units=stockUnits(quantity);return money(Number((BigInt(cost)*BigInt(STOCK_SCALE)+BigInt(units)/2n)/BigInt(units)));}
 export function procedureReturnRule(procedure){
   const unit=procedure.returnUnit??'days';if(!['days','months'].includes(unit))fail('Selecione dias ou meses para o retorno.');
@@ -56,7 +79,7 @@ export function visitProcedureSnapshots(visit){
 }
 export const visitRequiredDocumentIds=visit=>[...new Set(visitProcedureSnapshots(visit).flatMap(procedureDocumentIds))];
 
-export function saveProduct(state,input){return atomic(state,s=>operation(s,input,'product',input.data,now=>{const data=input.data,id=identifier(data.id),old=s.products.find(x=>x.id===id);if(old)requireVersion(old,data.expectedVersion);const unit=text(data.unit,8,'a unidade');if(!PRODUCT_UNITS.includes(unit))fail('Selecione uma unidade válida.');if(old&&old.unit!==unit&&s.stockLots.some(x=>x.productId===id))fail('Não altere a unidade de um produto com lotes; crie outro cadastro.');const usage=data.usage??old?.usage??'applied';if(!PRODUCT_USES.includes(usage))fail('Selecione o uso do produto.');const item={...old,id,name:text(data.name,120,'o nome do produto'),brand:text(data.brand??old?.brand,100,'a marca',false),usage,unit,...(Object.hasOwn(data,'packageQuantity')?{packageQuantity:packageQuantity(data.packageQuantity)}:{}),unitCost:money(data.unitCost),active:data.active!==false,version:(old?.version||0)+1,createdAt:old?.createdAt||now,updatedAt:now};if(old)Object.assign(old,item);else s.products.push(item);return item;}));}
+export function saveProduct(state,input){return atomic(state,s=>operation(s,input,'product',input.data,now=>{const data=input.data,id=identifier(data.id),old=s.products.find(x=>x.id===id);if(old)requireVersion(old,data.expectedVersion);const unit=text(data.unit,8,'a unidade');if(!PRODUCT_UNITS.includes(unit))fail('Selecione uma unidade válida.');if(old&&old.unit!==unit&&s.stockLots.some(x=>x.productId===id))fail('Não altere a unidade de um produto com lotes; crie outro cadastro.');const usage=data.usage??old?.usage??'applied';if(!PRODUCT_USES.includes(usage))fail('Selecione o uso do produto.');const item={...old,id,name:text(data.name,120,'o nome do produto'),brand:text(data.brand??old?.brand,100,'a marca',false),usage,unit,...(Object.hasOwn(data,'packageQuantity')?{packageQuantity:packageQuantity(data.packageQuantity)}:{}),...(Object.hasOwn(data,'minStock')?{minStock:minStockQuantity(data.minStock)}:{}),unitCost:money(data.unitCost),active:data.active!==false,version:(old?.version||0)+1,createdAt:old?.createdAt||now,updatedAt:now};if(old)Object.assign(old,item);else s.products.push(item);return item;}));}
 export function saveProcedure(state,input){return atomic(state,s=>operation(s,input,'procedure',input.data,now=>{
   const data=input.data,id=identifier(data.id),old=s.procedures.find(x=>x.id===id);if(old)requireVersion(old,data.expectedVersion);
   const documentInput=data.requiredDocumentIds??old?.requiredDocumentIds??[];if(!Array.isArray(documentInput))fail('Documentos obrigatórios inválidos.');
@@ -65,8 +88,11 @@ export function saveProcedure(state,input){return atomic(state,s=>operation(s,in
   const recordMode=data.recordMode??old?.recordMode??(old?'injectable':'simple');if(!PROCEDURE_RECORD_MODES.includes(recordMode))fail('Selecione um tipo de registro válido.');
   const consentTemplateId=text(data.consentTemplateId??old?.consentTemplateId,180,'o modelo de consentimento',false);
   if(consentTemplateId&&!(s.documentTemplates||[]).some(t=>t.id===consentTemplateId&&t.kind==='termo'))fail('Modelo de consentimento não encontrado. Selecione um termo existente.');
+  const allowedInactiveIds=new Set((old?.defaultSupplies||[]).map(x=>x.productId));
+  const defaultSupplies=Object.hasOwn(data,'defaultSupplies')?normalizeProcedureSupplies(data.defaultSupplies,s.products,{requireActive:true,allowedInactiveIds}):(old?.defaultSupplies?.length?normalizeProcedureSupplies(old.defaultSupplies,s.products):[]);
   const item={...old,id,name:text(data.name,120,'o nome do procedimento'),category:text(data.category??old?.category,80,'a categoria',false),emoji:text(data.emoji??old?.emoji,24,'o emoji',false),recordMode,price:money(data.price),cost:money(data.cost),duration:integer(data.duration,5,480,'Duração'),returnDays:rule.unit==='days'?rule.interval:0,returnInterval:rule.interval,returnUnit:rule.unit,consentTemplateId,requiredDocumentIds,active:data.active!==false,version:(old?.version||0)+1,createdAt:old?.createdAt||now,updatedAt:now};
-  if(old)Object.assign(old,item);else s.procedures.push(item);return item;
+  if(defaultSupplies.length)item.defaultSupplies=defaultSupplies;else delete item.defaultSupplies;
+  if(old){if(!defaultSupplies.length)delete old.defaultSupplies;Object.assign(old,item);}else s.procedures.push(item);return item;
 }));}
 export function setCatalogActive(state,input){return atomic(state,s=>operation(s,input,'catalog-status',input.data,now=>{const d=input.data;if(!['product','procedure'].includes(d.kind)||typeof d.active!=='boolean')fail('Mudança de situação inválida.');const item=requireItem(d.kind==='product'?s.products:s.procedures,d.id,'Cadastro');requireVersion(item,d.expectedVersion);item.active=d.active;item.version=(item.version||1)+1;item.updatedAt=now;return item;}));}
 export function receiveLot(state,input){return atomic(state,s=>operation(s,input,'stock-entry',input.data,now=>{const d=input.data,product=active(requireItem(s.products,d.productId,'Produto')),code=text(d.code,80,'o lote'),expiry=validDate(d.expiry),today=validDate(input.today);if(expiry<today)fail('Não registre uma entrada disponível com validade vencida.');if(s.stockLots.some(x=>x.productId===product.id&&x.code.toLocaleLowerCase()===code.toLocaleLowerCase()))fail('Este lote já existe. Use ajuste com motivo para uma nova entrada.');const units=stockUnits(d.quantity),id=identifier(d.id),unitCost=money(d.unitCost);if(s.stockLots.some(x=>x.id===id))fail('Identificador de lote já utilizado.');const lot={id,productId:product.id,code,expiry,unit:product.unit,unitCost,initialUnits:units,balanceUnits:units,supplier:text(d.supplier,120,'o fornecedor',false),createdAt:now,version:1};s.stockLots.push(lot);s.stockMovements.push({id:input.operationId+':entry',operationId:input.operationId,lotId:id,productId:product.id,type:'entrada',deltaUnits:units,balanceAfter:units,unitCost,reason:text(d.reason||'Entrada inicial do lote',500,'o motivo'),createdAt:now});return lot;}));}
@@ -82,13 +108,42 @@ export function editLot(state,input){return atomic(state,s=>operation(s,input,'s
 export function adjustStock(state,input){return atomic(state,s=>operation(s,input,'stock-adjustment',input.data,now=>{const d=input.data,lot=requireItem(s.stockLots,d.lotId,'Lote');requireVersion(lot,d.expectedVersion);if(!['entrada','saida'].includes(d.direction))fail('Selecione entrada ou saída.');const reason=text(d.reason,500,'o motivo do ajuste'),units=stockUnits(d.quantity)*(d.direction==='entrada'?1:-1),balance=lot.balanceUnits+units;integer(balance,0,1000000000000,'Saldo');if(d.direction==='entrada'&&lot.expiry<validDate(input.today))fail('Lote vencido não pode voltar ao estoque disponível.');lot.balanceUnits=balance;lot.version++;const movement={id:input.operationId+':adjust',operationId:input.operationId,lotId:lot.id,productId:lot.productId,type:'ajuste',deltaUnits:units,balanceAfter:balance,unitCost:lot.unitCost,reason,createdAt:now};s.stockMovements.push(movement);return movement;}));}
 
 export const QUOTE_PAYMENT_METHODS=['pix','credit_card','boleto'];
+function normalizePlannedSupplies(supplies){
+  if(!Array.isArray(supplies)||supplies.length>12)fail('Inclua até 12 ativos ou materiais previstos por procedimento.');
+  const seen=new Set();
+  return supplies.map(entry=>{
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))fail('Ativo previsto do orçamento inválido.');
+    const productId=identifier(entry.productId);if(seen.has(productId))fail('Este ativo ou material foi repetido no mesmo procedimento; some a quantidade na mesma linha.');seen.add(productId);
+    const productName=text(entry.productName,120,'o nome do ativo'),brand=text(entry.brand??'',100,'a marca do ativo',false),unit=entry.unit;
+    if(!PRODUCT_UNITS.includes(unit))fail('Unidade do ativo previsto inválida.');
+    const quantityUnits=stockUnits(entry.quantity);if(entry.quantityUnits!==undefined&&entry.quantityUnits!==quantityUnits)fail('Quantidade do ativo previsto inconsistente.');
+    const unitCost=money(entry.unitCost),cost=lineCost(unitCost,quantityUnits);if(entry.cost!==undefined&&entry.cost!==cost)fail('Custo do ativo previsto inconsistente.');
+    return{productId,productName,brand,unit,quantity:stockQuantity(quantityUnits),quantityUnits,unitCost,cost};
+  });
+}
 // Recalcula cada linha pelos valores de origem; totais recebidos nunca são confiados.
 export function validateQuoteItem(item){
   if(!item||typeof item!=='object')fail('Item de orçamento inválido.');const type=item.type===undefined?'procedure':item.type;if(!['procedure','product'].includes(type))fail('Tipo de item inválido.');
-  const unitPrice=money(item.unitPrice),unitCost=money(item.unitCost),discountBps=integer(item.discountBps??0,0,10000,'Desconto do item');let count,subtotal,cost;
-  if(type==='procedure'){const sessions=integer(item.sessions,1,1000,'Sessões');count={sessions};subtotal=money(unitPrice*sessions);cost=money(unitCost*sessions);}
-  else{if(item.sessions!==undefined)fail('Produto não gera sessões.');const quantityUnits=stockUnits(item.quantity);if(item.quantityUnits!==undefined&&item.quantityUnits!==quantityUnits)fail('Quantidade de produto inconsistente.');count={quantity:stockQuantity(quantityUnits),quantityUnits};subtotal=lineCost(unitPrice,quantityUnits);cost=lineCost(unitCost,quantityUnits);}
-  const discount=Math.round(subtotal*discountBps/10000);return{type,...count,unitPrice,unitCost,discountBps,subtotal,cost,discount,total:subtotal-discount};
+  if(type==='product'&&(item.plannedSupplies!==undefined||item.baseCost!==undefined))fail('Produto não aceita insumos de procedimento.');
+  const unitPrice=money(item.unitPrice),discountBps=integer(item.discountBps??0,0,10000,'Desconto do item');let unitCost,count,subtotal,cost,supplyFields={};
+  if(type==='procedure'){
+    const sessions=integer(item.sessions,1,1000,'Sessões');count={sessions};
+    if(item.plannedSupplies!==undefined||item.baseCost!==undefined){
+      const plannedSupplies=item.plannedSupplies===undefined?[]:normalizePlannedSupplies(item.plannedSupplies);
+      const suppliesCost=money(plannedSupplies.reduce((n,x)=>n+x.cost,0));
+      const baseCost=item.baseCost!==undefined?money(item.baseCost):money((item.unitCost??0)-suppliesCost);
+      const expectedUnitCost=money(baseCost+suppliesCost);
+      if(item.unitCost!==undefined&&money(item.unitCost)!==expectedUnitCost)fail('Custo por sessão difere da soma entre custo fixo e ativos previstos.');
+      unitCost=expectedUnitCost;
+      if(plannedSupplies.length)supplyFields={baseCost,plannedSupplies};
+      else if(item.baseCost!==undefined)supplyFields={baseCost};
+    }else{unitCost=money(item.unitCost);}
+    subtotal=money(unitPrice*sessions);cost=money(unitCost*sessions);
+  }else{
+    unitCost=money(item.unitCost);
+    if(item.sessions!==undefined)fail('Produto não gera sessões.');const quantityUnits=stockUnits(item.quantity);if(item.quantityUnits!==undefined&&item.quantityUnits!==quantityUnits)fail('Quantidade de produto inconsistente.');count={quantity:stockQuantity(quantityUnits),quantityUnits};subtotal=lineCost(unitPrice,quantityUnits);cost=lineCost(unitCost,quantityUnits);
+  }
+  const discount=Math.round(subtotal*discountBps/10000);return{type,...count,unitPrice,unitCost,...supplyFields,discountBps,subtotal,cost,discount,total:subtotal-discount};
 }
 export function quoteTotals(items,discountBps=0){
   integer(discountBps,0,10000,'Desconto geral');if(!Array.isArray(items)||!items.length||items.length>40)fail('Inclua de 1 a 40 itens.');
@@ -105,7 +160,7 @@ export function validateQuoteHistory(history,{currentVersion}={}){
       if(typeof snap.title!=='string'||snap.title.length>120||typeof snap.conditions!=='string'||snap.conditions.length>4000||snap.notes!==undefined&&(typeof snap.notes!=='string'||snap.notes.length>4000))fail('Texto do snapshot do orçamento inválido.');
       patientIds.add(identifier(snap.patientId));if(snap.validUntil!=='')validDate(snap.validUntil);
       if(snap.paymentMethods!==undefined&&(!Array.isArray(snap.paymentMethods)||new Set(snap.paymentMethods).size!==snap.paymentMethods.length||snap.paymentMethods.some(m=>!QUOTE_PAYMENT_METHODS.includes(m))))fail('Pagamento do snapshot do orçamento inválido.');
-      const totals=quoteTotals(snap.items,snap.discountBps),ids=new Set();for(const item of snap.items){const itemId=identifier(item.id);if(ids.has(itemId)||typeof item.name!=='string'||!item.name.trim()||item.name.length>120)fail('Item do histórico de orçamento inválido.');ids.add(itemId);const normalized=validateQuoteItem(item);if(normalized.type==='product'){productIds.add(identifier(item.productId));if(!PRODUCT_UNITS.includes(item.unit)||!Number.isSafeInteger(item.productVersion)||item.productVersion<1)fail('Produto do histórico de orçamento inválido.');}else{procedureIds.add(identifier(item.procedureId));if(!Number.isSafeInteger(item.procedureVersion)||item.procedureVersion<1)fail('Procedimento do histórico de orçamento inválido.');}for(const key of ['subtotal','discount','total','cost'])if(item[key]!==undefined&&item[key]!==normalized[key])fail('Total de item histórico inconsistente.');}
+      const totals=quoteTotals(snap.items,snap.discountBps),ids=new Set();for(const item of snap.items){const itemId=identifier(item.id);if(ids.has(itemId)||typeof item.name!=='string'||!item.name.trim()||item.name.length>120)fail('Item do histórico de orçamento inválido.');ids.add(itemId);const normalized=validateQuoteItem(item);if(normalized.type==='product'){productIds.add(identifier(item.productId));if(!PRODUCT_UNITS.includes(item.unit)||!Number.isSafeInteger(item.productVersion)||item.productVersion<1)fail('Produto do histórico de orçamento inválido.');}else{procedureIds.add(identifier(item.procedureId));if(!Number.isSafeInteger(item.procedureVersion)||item.procedureVersion<1)fail('Procedimento do histórico de orçamento inválido.');for(const sup of normalized.plannedSupplies||[])productIds.add(identifier(sup.productId));}for(const key of ['subtotal','discount','total','cost'])if(item[key]!==undefined&&item[key]!==normalized[key])fail('Total de item histórico inconsistente.');}
       for(const key of ['subtotal','discount','total','cost','result'])if(snap[key]!==totals[key])fail('Totais do histórico de orçamento inconsistentes.');for(const key of ['itemDiscount','afterItemDiscount','margin','loss'])if(snap[key]!==undefined&&snap[key]!==totals[key])fail('Resumo do histórico de orçamento inconsistente.');
     }
   }
@@ -115,9 +170,35 @@ export function saveQuote(state,input){return atomic(state,s=>operation(s,input,
   const d=input.data,id=identifier(d.id),old=s.quotes.find(x=>x.id===id);if(old){requireVersion(old,d.expectedVersion);if(old.status!=='rascunho')fail('Orçamento aprovado ou cancelado é preservado. Crie outra proposta.');}
   requirePatient(s,d.patientId);const validUntil=text(d.validUntil,10,'a validade',false);if(validUntil){validDate(validUntil);if(validUntil<validDate(input.today))fail('A validade da proposta já terminou.');}
   if(!Array.isArray(d.items)||!d.items.length||d.items.length>40)fail('Inclua de 1 a 40 itens.');const ids=new Set(),items=d.items.map(x=>{
-    const calculated=validateQuoteItem(x),itemId=identifier(x.id);if(ids.has(itemId))fail('Item de orçamento repetido.');ids.add(itemId);
-    if(calculated.type==='product'){const product=active(requireItem(s.products,x.productId,'Produto'));return{id:itemId,productId:product.id,productVersion:product.version,name:product.name,unit:product.unit,...calculated};}
-    const procedure=active(requireItem(s.procedures,x.procedureId,'Procedimento'));return{id:itemId,procedureId:procedure.id,procedureVersion:procedure.version,name:procedure.name,...calculated};
+    const itemId=identifier(x.id);if(ids.has(itemId))fail('Item de orçamento repetido.');ids.add(itemId);
+    const rawType=x?.type===undefined?'procedure':x.type;
+    if(rawType==='product'){const calculated=validateQuoteItem(x),product=active(requireItem(s.products,x.productId,'Produto'));return{id:itemId,productId:product.id,productVersion:product.version,name:product.name,unit:product.unit,...calculated};}
+    const procedure=active(requireItem(s.procedures,x.procedureId,'Procedimento'));
+    let prepared=x;
+    if(x.plannedSupplies!==undefined||x.baseCost!==undefined){
+      if(!Array.isArray(x.plannedSupplies??[]))fail('Ativos previstos inválidos.');
+      const rawSupplies=x.plannedSupplies??[];
+      if(rawSupplies.length){
+        const plannedSupplies=rawSupplies.map(sup=>{
+          if(!sup||typeof sup!=='object'||Array.isArray(sup))fail('Ativo previsto do orçamento inválido.');
+          const prod=active(requireItem(s.products,sup.productId,'Produto'));
+          if(sup.unit!==undefined&&sup.unit!==prod.unit)fail('Unidade do ativo previsto incompatível com o produto.');
+          const quantityUnits=stockUnits(sup.quantity);if(sup.quantityUnits!==undefined&&sup.quantityUnits!==quantityUnits)fail('Quantidade do ativo previsto inconsistente.');
+          const supUnitCost=sup.unitCost!==undefined?money(sup.unitCost):prod.unitCost;
+          return{productId:prod.id,productName:prod.name,brand:prod.brand||'',unit:prod.unit,quantity:stockQuantity(quantityUnits),quantityUnits,unitCost:supUnitCost,cost:lineCost(supUnitCost,quantityUnits)};
+        });
+        const suppliesCost=money(plannedSupplies.reduce((n,z)=>n+z.cost,0));
+        const baseCost=x.baseCost!==undefined?money(x.baseCost):(x.unitCost!==undefined?money(x.unitCost-suppliesCost):procedure.cost);
+        const unitCost=x.unitCost!==undefined?x.unitCost:money(baseCost+suppliesCost);
+        prepared={...x,baseCost,unitCost,plannedSupplies};
+      }else{
+        const cleanCost=x.unitCost!==undefined?x.unitCost:(x.baseCost!==undefined?x.baseCost:procedure.cost);
+        const copy={...x,unitCost:cleanCost};delete copy.plannedSupplies;delete copy.baseCost;
+        prepared=copy;
+      }
+    }
+    const calculated=validateQuoteItem(prepared);
+    return{id:itemId,procedureId:procedure.id,procedureVersion:procedure.version,name:procedure.name,...calculated};
   });
   const methods=d.paymentMethods??old?.paymentMethods??[];if(!Array.isArray(methods)||methods.some(m=>!QUOTE_PAYMENT_METHODS.includes(m)))fail('Forma de pagamento inválida.');const paymentMethods=[...new Set(methods)],totals=quoteTotals(items,d.discountBps??0);
   const item={...old,id,patientId:d.patientId,title:text(d.title,120,'o título',false),validUntil,conditions:text(d.conditions,4000,'as condições',false),notes:text(d.notes??old?.notes,4000,'as observações',false),paymentMethods,items,...totals,status:'rascunho',version:(old?.version||0)+1,createdAt:old?.createdAt||now,updatedAt:now,history:[...(old?.history||[]),...(old?[{version:old.version,status:old.status,snapshot:{title:old.title,patientId:old.patientId,validUntil:old.validUntil,conditions:old.conditions,notes:old.notes||'',paymentMethods:clone(old.paymentMethods||[]),items:clone(old.items),...quoteTotals(old.items,old.discountBps)},at:now}]:[])]};if(old)Object.assign(old,item);else s.quotes.push(item);return item;

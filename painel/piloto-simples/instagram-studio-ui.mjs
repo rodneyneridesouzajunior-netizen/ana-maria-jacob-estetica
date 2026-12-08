@@ -60,7 +60,59 @@ const MODES=[
   {id:'slots',label:'Horários livres',hint:'Puxado da Agenda, sem nomes'},
   {id:'procedure',label:'Vitrine de procedimento',hint:'Destaque do Catálogo da clínica'},
   {id:'quote',label:'Bastidores / Frase',hint:'Foto ou citação emoldurada'},
+  {id:'storytelling',label:'Histórias Reais',hint:'Autoestima · Stories e Reels'},
 ];
+
+const STORY_SUBMODES={
+  sequence:{label:'Sequência de Stories (4 lâminas)',hint:'Narrativa emocionante em 4 capítulos (9:16)'},
+  reels_cover:{label:'Capa de Reels (grade 4:5 protegida)',hint:'Assinatura e manchete seguras na grade do perfil'},
+  video_overlay:{label:'Moldura transparente p/ Vídeo (Edits / Reels)',hint:'PNG com fundo 100% transparente sobre o vídeo'},
+};
+
+const STORY_PRESETS={
+  espelho:{
+    label:'1. Voltar a se olhar com carinho no espelho',
+    seriesTag:'HISTÓRIAS REAIS · AUTOESTIMA',
+    slide1:'“Eu evitava fotos e já não me reconhecia no espelho. Achava que a beleza não era mais para mim.”',
+    slide2:'Na avaliação, entendemos que ela não precisava se transformar em outra pessoa — só devolver descanso, harmonia e leveza ao próprio rosto.',
+    slide3:'Semanas depois, o relato mais bonito não foi sobre um traço isolado. Foi ouvir: “voltei a me olhar com carinho todos os dias”.',
+    slide4:'Toda história de autoestima começa com escuta, calma e respeito à sua essência. Quando sentir que é o seu momento, estaremos aqui.',
+    reelsHeadline:'“Voltei a me olhar com carinho no espelho”',
+    reelsSubtitle:'Uma história real sobre leveza, acolhimento e autoestima',
+    overlayTitle:'Histórias reais de autoestima',
+  },
+  cansaco:{
+    label:'2. Quando o cansaço escondia quem ela era por dentro',
+    seriesTag:'HISTÓRIAS REAIS · AUTOESTIMA',
+    slide1:'“Todo mundo perguntava se eu estava triste ou exausta, mesmo nos meus dias mais felizes. Aquilo foi apagando a minha confiança.”',
+    slide2:'Com um planejamento sutil e individualizado, cuidamos dos pontos de sombra e sustentação sem alterar nenhuma expressão dela.',
+    slide3:'Reencontrar no espelho a mesma energia que ela sentia por dentro mudou a postura, o sorriso e a segurança de estar entre pessoas.',
+    slide4:'Cuidar de você não é vaidade superficial — é alinhar como você se vê com a mulher que você é. Agende sua avaliação individual.',
+    reelsHeadline:'Quando o rosto volta a refletir a sua alegria',
+    reelsSubtitle:'Naturalidade para suavizar o cansaço sem mudar quem você é',
+    overlayTitle:'Quando a autoestima volta a sorrir',
+  },
+  fotos:{
+    label:'3. Sutileza que devolve a confiança nas fotos',
+    seriesTag:'HISTÓRIAS REAIS · AUTOESTIMA',
+    slide1:'“Nos aniversários da família, eu era sempre quem tirava a foto só para não precisar aparecer. Eu tinha vergonha do meu próprio rosto.”',
+    slide2:'Fomos devagar, respeitando cada proporção e priorizando estímulo de colágeno e naturalidade, sem nenhum exagero.',
+    slide3:'Na última viagem em família, ela voltou a estar no centro das fotos — tranquila, segura e reconhecendo a própria beleza.',
+    slide4:'A estética avançada mais bonita é aquela que ninguém aponta o que foi feito, mas todo mundo percebe como você está radiante.',
+    reelsHeadline:'Deixar de se esconder nas fotos em família',
+    reelsSubtitle:'Sutileza, técnica e respeito à sua beleza natural',
+    overlayTitle:'Beleza natural que devolve a confiança',
+  },
+};
+
+function stripOuterQuotes(str){
+  return String(str||'').trim().replace(/^[“"«'\s]+|[”"»'\s]+$/g,'').trim();
+}
+function ensureSentence(str){
+  const s=String(str||'').trim();
+  if(!s)return '';
+  return /[.!?…”"]$/.test(s)?s:`${s}.`;
+}
 
 function sortedPatients(state){
   return [...(state?.patients||[])].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR'));
@@ -117,7 +169,26 @@ function captionFor(draft){
     const title=draft.title.trim()||'Cuidado Personalizado';
     return `${title} ✨\n\n${draft.bullet1?`• ${draft.bullet1}\n`:''}${draft.bullet2?`• ${draft.bullet2}\n`:''}${draft.bullet3?`• ${draft.bullet3}\n`:''}\nAgende sua avaliação individual pelo link na bio para entender o que faz sentido para você.\n\nBetim/MG · ${handle} #esteticaavancada`;
   }
+  if(draft.mode==='storytelling'){
+    const rawHook=draft.storySubmode==='reels_cover'?(draft.reelsHeadline||draft.storySlide1):draft.storySlide1;
+    const hook=stripOuterQuotes(rawHook)||'Voltar a se olhar com carinho no espelho';
+    const care=ensureSentence(stripOuterQuotes(draft.storySlide2));
+    const impact=ensureSentence(draft.storySlide3);
+    return `“${hook}” ✨\n\nPor trás de cada protocolo bem indicado existe uma história real de autoestima, escuta e acolhimento.\n\n${care?`${care}\n\n`:''}${impact?`${impact}\n\n`:''}• Agende sua avaliação individualizada pelo link na bio ou WhatsApp.\n• Betim/MG · Ana Maria Jacob\n\n*Relato real compartilhado sem identificação para proteção integral da privacidade (LGPD). Resultados são individuais e dependem de avaliação clínica.*\n\n${handle} #historiasreais #autoestima #esteticaavancada #naturalidade #betim`;
+  }
   return `${draft.quoteText.trim()||'Beleza natural se constrói com técnica, calma e olhar individual.'}\n\n• Agende sua avaliação pelo link na bio.\n• Betim/MG · ${handle}`;
+}
+
+function spokenScriptFor(draft){
+  const s1=stripOuterQuotes(draft.storySlide1)||'Eu evitava fotos e já não me reconhecia no espelho.';
+  const s2=ensureSentence(stripOuterQuotes(draft.storySlide2)||'Na avaliação, cuidamos da harmonia do rosto com muita sutileza e respeito à essência dela.');
+  const s3=ensureSentence(draft.storySlide3||'Semanas depois, o mais emocionante foi ver a confiança dela voltar a brilhar no espelho.');
+  const s4=ensureSentence(stripOuterQuotes(draft.storySlide4)||'Toda história de autoestima começa com escuta, calma e naturalidade.');
+  const hasCta=/avaliaç|bio|whatsapp|agend/i.test(s4);
+  const closing=hasCta
+    ?s4
+    :`${s4} Se você também sente que chegou o seu momento de se olhar com esse carinho, toque no link da bio para agendarmos a sua avaliação individual.`;
+  return `[Olhando para a câmera · tom calmo e acolhedor · 30 a 45 seg]\n\nEsses dias, aqui no consultório, eu ouvi um desabafo que muitas mulheres guardam em silêncio:\n“${s1}”\n\n${s2}\n\n${s3}\n\n${closing}`;
 }
 
 function loadImage(src){
@@ -376,22 +447,621 @@ function drawEditorialTag(ctx,text,x,y,{align='left',baseline='bottom'}={}){
   ctx.restore();
 }
 
+function drawDiamondDivider(ctx,cx,cy,halfW,color,{diamondR=5}={}){
+  ctx.save();
+  ctx.strokeStyle=color;
+  ctx.lineWidth=1.4;
+  const gap=diamondR+12;
+  if(halfW>gap){
+    ctx.beginPath();
+    ctx.moveTo(cx-halfW,cy);ctx.lineTo(cx-gap,cy);
+    ctx.moveTo(cx+gap,cy);ctx.lineTo(cx+halfW,cy);
+    ctx.stroke();
+  }
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.moveTo(cx,cy-diamondR);
+  ctx.lineTo(cx+diamondR,cy);
+  ctx.lineTo(cx,cy+diamondR);
+  ctx.lineTo(cx-diamondR,cy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCoutureCorners(ctx,box,color,{arm=62,inset=11,innerAlpha=0.45,jewel=true}={}){
+  const {x,y,w,h}=box;
+  const corners=[
+    [x,y,1,1],
+    [x+w,y,-1,1],
+    [x,y+h,1,-1],
+    [x+w,y+h,-1,-1],
+  ];
+  ctx.save();
+  ctx.strokeStyle=color;
+  ctx.lineWidth=1.75;
+  for(const [cx,cy,dx,dy] of corners){
+    ctx.beginPath();
+    ctx.moveTo(cx+dx*arm,cy);
+    ctx.lineTo(cx,cy);
+    ctx.lineTo(cx,cy+dy*arm);
+    ctx.stroke();
+    if(jewel){
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      ctx.arc(cx+dx*4,cy+dy*4,2.2,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+  if(inset>0&&arm>inset+18){
+    ctx.globalAlpha*=innerAlpha;
+    ctx.lineWidth=1;
+    const innerArm=arm-inset-10;
+    for(const [cx,cy,dx,dy] of corners){
+      const ix=cx+dx*inset,iy=cy+dy*inset;
+      ctx.beginPath();
+      ctx.moveTo(ix+dx*innerArm,iy);
+      ctx.lineTo(ix,iy);
+      ctx.lineTo(ix,iy+dy*innerArm);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawGuidePill(ctx,text,cx,cy){
+  ctx.save();
+  ctx.font='600 17px Poppins, sans-serif';
+  const padX=18,boxH=34;
+  const tw=ctx.measureText(text).width;
+  const bw=tw+padX*2;
+  ctx.fillStyle='rgba(20,16,14,0.84)';
+  ctx.fillRect(cx-bw/2,cy-boxH/2,bw,boxH);
+  ctx.strokeStyle='rgba(232,201,136,0.82)';
+  ctx.lineWidth=1.2;
+  ctx.strokeRect(cx-bw/2+0.5,cy-boxH/2+0.5,bw-1,boxH-1);
+  ctx.fillStyle='#FAF2E4';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText(text,cx,cy+0.5);
+  ctx.restore();
+}
+
+function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
+  applyPaperTexture(ctx,W,H,draft.texture);
+  const slide=Math.max(1,Math.min(4,Number(draft.storySlide)||1));
+  const m=48;
+  const pad=96;
+
+  // Moldura arquitetônica de alta costura
+  ctx.strokeStyle=theme.line;
+  ctx.lineWidth=1.4;
+  ctx.strokeRect(m,m,W-m*2,H-m*2);
+  drawCoutureCorners(ctx,{x:m,y:m,w:W-m*2,h:H-m*2},theme.accent,{arm:54,inset:10,jewel:true});
+
+  // Barra editorial dos 4 capítulos dentro da zona segura superior
+  const segW=112,segGap=14;
+  const totalSegW=segW*4+segGap*3;
+  const segStartX=(W-totalSegW)/2;
+  const segY=186;
+  for(let i=1;i<=4;i++){
+    ctx.fillStyle=i===slide?theme.accent:(i<slide?theme.line:theme.hairline);
+    ctx.fillRect(segStartX+(i-1)*(segW+segGap),segY,segW,i===slide?3:2);
+  }
+
+  const seriesTag=(draft.storySeriesTag||'HISTÓRIAS REAIS · AUTOESTIMA').trim().toUpperCase();
+  ctx.fillStyle=theme.accent;
+  ctx.font='500 17px Poppins, sans-serif';
+  ctx.textBaseline='top';
+  drawTrackedText(ctx,`${seriesTag}  ·  0${slide} / 04`,W/2,212,5,'center');
+
+  let interactiveBoxes=null;
+
+  if(slide===1){
+    drawCroppedLogo(ctx,assets.logoTrimmed,W/2,264,136,{tint:theme.logoTint,opacity:draft.logoOpacity});
+    ctx.fillStyle=theme.muted;
+    ctx.font='500 16px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,'CAPÍTULO 01 · O SENTIMENTO ANTES',W/2,436,6,'center');
+
+    ctx.save();
+    ctx.fillStyle=theme.accent;
+    ctx.globalAlpha=0.45;
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.font='400 168px Cormorant, Georgia, serif';
+    ctx.fillText('“',W/2,510);
+    ctx.restore();
+
+    const raw=draft.storySlide1.trim()||STORY_PRESETS.espelho.slide1;
+    const quoteText=/^[“"]/.test(raw)?raw:`“${raw}”`;
+    const fontSize=quoteText.length>190?56:64;
+    const lineH=quoteText.length>190?72:82;
+    ctx.fillStyle=theme.ink;
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.font=`italic 400 ${fontSize}px Cormorant, Georgia, serif`;
+    const lines=wrapLines(ctx,quoteText,W-pad*2,8);
+    const blockH=lines.length*lineH;
+    let ty=Math.max(648,Math.round(1030-blockH/2));
+    for(const line of lines){
+      ctx.fillText(line,W/2,ty);
+      ty+=lineH;
+    }
+    drawDiamondDivider(ctx,W/2,Math.min(1560,ty+44),88,theme.accent);
+
+    ctx.fillStyle=theme.muted;
+    ctx.font='400 16px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,'RELATO REAL EM CONSULTÓRIO · IDENTIDADE PRESERVADA',W/2,1638,3,'center');
+    ctx.fillStyle=theme.accent;
+    ctx.font='500 17px Poppins, sans-serif';
+    drawTrackedText(ctx,'TOQUE PARA CONTINUAR A HISTÓRIA  →',W/2,1690,4,'center');
+    ctx.fillStyle=theme.muted;
+    ctx.font='500 17px Poppins, sans-serif';
+    drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1744,6,'center');
+  }else if(slide===2){
+    drawCroppedLogo(ctx,assets.logoTrimmed,W/2,264,128,{tint:theme.logoTint,opacity:draft.logoOpacity});
+    ctx.fillStyle=theme.muted;
+    ctx.font='500 16px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,'CAPÍTULO 02 · O OLHAR E O ACOLHIMENTO',W/2,428,6,'center');
+
+    ctx.fillStyle=theme.accent;
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.font='400 50px Cormorant, Georgia, serif';
+    ctx.fillText('II',W/2,492);
+    drawDiamondDivider(ctx,W/2,566,84,theme.accent);
+
+    const body=draft.storySlide2.trim()||STORY_PRESETS.espelho.slide2;
+    const fontSize=body.length>195?52:58;
+    const lineH=body.length>195?68:76;
+    ctx.fillStyle=theme.ink;
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.font=`400 ${fontSize}px Cormorant, Georgia, serif`;
+    const lines=wrapLines(ctx,body,W-pad*2,8);
+    const blockH=lines.length*lineH;
+    let ty=Math.max(630,Math.round(1030-blockH/2));
+    for(const line of lines){
+      ctx.fillText(line,W/2,ty);
+      ty+=lineH;
+    }
+
+    const pillY=Math.min(1560,ty+48);
+    ctx.fillStyle=theme.accent;
+    ctx.fillRect(W/2-38,pillY,76,1.5);
+    ctx.font='500 16px Poppins, sans-serif';
+    drawTrackedText(ctx,'ESCUTA INDIVIDUALIZADA · NATURALIDADE · SEM EXAGEROS',W/2,pillY+24,4,'center');
+
+    ctx.fillStyle=theme.accent;
+    ctx.font='500 17px Poppins, sans-serif';
+    drawTrackedText(ctx,'CONTINUA NA PRÓXIMA LÂMINA  →',W/2,1690,4,'center');
+    ctx.fillStyle=theme.muted;
+    ctx.font='500 17px Poppins, sans-serif';
+    drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1744,6,'center');
+  }else if(slide===3){
+    ctx.fillStyle=theme.muted;
+    ctx.font='500 16px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,'CAPÍTULO 03 · O REENCONTRO COM A AUTOESTIMA',W/2,254,5,'center');
+
+    const body=draft.storySlide3.trim()||STORY_PRESETS.espelho.slide3;
+    if(assets.storyPhoto){
+      const box={x:96,y:310,w:W-192,h:700};
+      interactiveBoxes={storyPhoto:box};
+      drawCoverPhoto(ctx,assets.storyPhoto,box,draft.storyPhoto,{placeholder:'Foto opcional',isDark:theme.isDark});
+      ctx.strokeStyle=theme.hairline;
+      ctx.lineWidth=1.5;
+      ctx.strokeRect(box.x,box.y,box.w,box.h);
+      ctx.strokeStyle=theme.line;
+      ctx.lineWidth=1;
+      ctx.strokeRect(box.x-8,box.y-8,box.w+16,box.h+16);
+
+      const fontSize=body.length>185?44:50;
+      const lineH=body.length>185?58:64;
+      ctx.fillStyle=theme.ink;
+      ctx.textAlign='center';
+      ctx.textBaseline='top';
+      ctx.font=`italic 400 ${fontSize}px Cormorant, Georgia, serif`;
+      const lines=wrapLines(ctx,body,W-pad*2,6);
+      const blockH=lines.length*lineH;
+      let ty=Math.max(1056,Math.round(1335-blockH/2));
+      for(const line of lines){
+        ctx.fillText(line,W/2,ty);
+        ty+=lineH;
+      }
+
+      ctx.fillStyle=theme.accent;
+      ctx.fillRect(W/2-36,1666,72,1.5);
+      ctx.fillStyle=theme.muted;
+      ctx.font='500 17px Poppins, sans-serif';
+      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1688,6,'center');
+      ctx.save();
+      ctx.globalAlpha=0.78;
+      ctx.font='400 14px Poppins, sans-serif';
+      ctx.textAlign='center';
+      ctx.fillText('Relato e imagem publicados com autorização expressa · Resultados individuais',W/2,1732);
+      ctx.restore();
+    }else{
+      drawCroppedLogo(ctx,assets.logoTrimmed,W/2,306,132,{tint:theme.logoTint,opacity:draft.logoOpacity});
+      ctx.fillStyle=theme.accent;
+      ctx.textAlign='center';
+      ctx.textBaseline='top';
+      ctx.font='400 50px Cormorant, Georgia, serif';
+      ctx.fillText('III',W/2,486);
+      drawDiamondDivider(ctx,W/2,560,84,theme.accent);
+
+      const fontSize=body.length>195?54:60;
+      const lineH=body.length>195?70:78;
+      ctx.fillStyle=theme.ink;
+      ctx.textAlign='center';
+      ctx.textBaseline='top';
+      ctx.font=`italic 400 ${fontSize}px Cormorant, Georgia, serif`;
+      const lines=wrapLines(ctx,body,W-pad*2,8);
+      const blockH=lines.length*lineH;
+      let ty=Math.max(630,Math.round(1035-blockH/2));
+      for(const line of lines){
+        ctx.fillText(line,W/2,ty);
+        ty+=lineH;
+      }
+      drawDiamondDivider(ctx,W/2,Math.min(1560,ty+46),78,theme.accent);
+
+      ctx.fillStyle=theme.accent;
+      ctx.font='500 17px Poppins, sans-serif';
+      drawTrackedText(ctx,'CONVITE FINAL A SEGUIR  →',W/2,1690,4,'center');
+      ctx.fillStyle=theme.muted;
+      ctx.font='500 17px Poppins, sans-serif';
+      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1744,6,'center');
+    }
+  }else{
+    // Lâmina 04 · Convite Acolhedor com assinatura completa
+    drawCroppedLogo(ctx,assets.logoTrimmed,W/2,276,174,{tint:theme.logoTint,opacity:draft.logoOpacity});
+    ctx.fillStyle=theme.accent;
+    ctx.font='500 16px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,'CAPÍTULO 04 · SEU MOMENTO DE CUIDADO',W/2,488,6,'center');
+    drawDiamondDivider(ctx,W/2,542,76,theme.accent);
+
+    const body=draft.storySlide4.trim()||STORY_PRESETS.espelho.slide4;
+    const fontSize=body.length>195?50:56;
+    const lineH=body.length>195?66:74;
+    ctx.fillStyle=theme.ink;
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.font=`italic 400 ${fontSize}px Cormorant, Georgia, serif`;
+    const lines=wrapLines(ctx,body,W-pad*2,7);
+    const blockH=lines.length*lineH;
+    let ty=Math.max(598,Math.round(915-blockH/2));
+    for(const line of lines){
+      ctx.fillText(line,W/2,ty);
+      ty+=lineH;
+    }
+
+    // Cartão arquitetônico de convite para avaliação
+    const card={x:108,y:1294,w:W-216,h:220};
+    ctx.save();
+    ctx.fillStyle=theme.surface;
+    ctx.globalAlpha=theme.isDark?0.74:0.82;
+    ctx.fillRect(card.x,card.y,card.w,card.h);
+    ctx.restore();
+    ctx.strokeStyle=theme.line;
+    ctx.lineWidth=1.5;
+    ctx.strokeRect(card.x,card.y,card.w,card.h);
+    ctx.strokeStyle=theme.hairline;
+    ctx.lineWidth=1;
+    ctx.strokeRect(card.x+8,card.y+8,card.w-16,card.h-16);
+
+    ctx.fillStyle=theme.ink;
+    ctx.font='500 20px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,'AGENDE SUA AVALIAÇÃO INDIVIDUAL',W/2,card.y+50,4,'center');
+    drawDiamondDivider(ctx,W/2,card.y+106,64,theme.accent,{diamondR:4});
+    ctx.fillStyle=theme.muted;
+    ctx.font='400 21px Poppins, sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText('Link na bio ou WhatsApp · Atendimento com hora marcada',W/2,card.y+136);
+
+    // Assinatura editorial completa da clínica
+    ctx.fillStyle=theme.ink;
+    ctx.font='500 40px Cormorant, Georgia, serif';
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.fillText('Ana Maria Jacob · Estética Avançada',W/2,1594);
+    ctx.fillStyle=theme.accent;
+    ctx.fillRect(W/2-38,1658,76,1.5);
+    ctx.fillStyle=theme.muted;
+    ctx.font='500 18px Poppins, sans-serif';
+    drawTrackedText(ctx,'@ANAMARIAJACOB · BETIM / MG',W/2,1682,5,'center');
+    ctx.save();
+    ctx.globalAlpha=0.74;
+    ctx.font='400 14px Poppins, sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText('Avaliação clínica individualizada · Privacidade protegida (LGPD)',W/2,1732);
+    ctx.restore();
+  }
+
+  return interactiveBoxes;
+}
+
+function paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides=false}={}){
+  // Janela central exata 4:5 (1080 × 1350) na grade do perfil: y entre 285 e 1635!
+  const GRID_TOP=285,GRID_BOT=1635;
+  const pad=96;
+  const hasPhoto=Boolean(assets.reelsPhoto);
+  const useLight=hasPhoto||theme.isDark;
+  let interactiveBoxes=null;
+
+  if(hasPhoto){
+    const box={x:0,y:0,w:W,h:H};
+    interactiveBoxes={reelsPhoto:box};
+    drawCoverPhoto(ctx,assets.reelsPhoto,box,draft.reelsPhoto,{placeholder:'Foto de capa',isDark:true});
+
+    const wash=theme.washRgb||'18,13,11';
+    const topGrad=ctx.createLinearGradient(0,0,0,660);
+    topGrad.addColorStop(0,`rgba(${wash},0.72)`);
+    topGrad.addColorStop(0.58,`rgba(${wash},0.42)`);
+    topGrad.addColorStop(1,`rgba(${wash},0)`);
+    ctx.fillStyle=topGrad;
+    ctx.fillRect(0,0,W,660);
+
+    const botGrad=ctx.createLinearGradient(0,860,0,H);
+    botGrad.addColorStop(0,`rgba(${wash},0)`);
+    botGrad.addColorStop(0.42,`rgba(${wash},0.56)`);
+    botGrad.addColorStop(0.82,`rgba(${wash},0.86)`);
+    botGrad.addColorStop(1,`rgba(${wash},0.92)`);
+    ctx.fillStyle=botGrad;
+    ctx.fillRect(0,860,W,H-860);
+
+    drawCoutureCorners(ctx,{x:54,y:GRID_TOP+30,w:W-108,h:GRID_BOT-GRID_TOP-60},'rgba(232,201,136,0.68)',{arm:48,inset:9,jewel:true});
+  }else{
+    applyPaperTexture(ctx,W,H,draft.texture);
+    // Moldura externa 9:16 sutil + moldura nobre posicionada dentro da janela 4:5 da grade
+    ctx.strokeStyle=theme.hairline;
+    ctx.lineWidth=1.2;
+    ctx.strokeRect(36,48,W-72,H-96);
+    const safeFrame={x:56,y:GRID_TOP+28,w:W-112,h:GRID_BOT-GRID_TOP-56};
+    ctx.strokeStyle=theme.line;
+    ctx.lineWidth=1.5;
+    ctx.strokeRect(safeFrame.x,safeFrame.y,safeFrame.w,safeFrame.h);
+    drawCoutureCorners(ctx,safeFrame,theme.accent,{arm:54,inset:10,jewel:true});
+  }
+
+  // Assinatura AMJ protegida dentro da janela 4:5 (y >= 342 > 285)
+  drawCroppedLogo(ctx,assets.logoTrimmed,W/2,342,150,{
+    tint:useLight?'#FAF2E4':theme.logoTint,
+    opacity:draft.logoOpacity,
+    shadow:useLight,
+  });
+
+  const headline=(draft.reelsHeadline||'').trim()||STORY_PRESETS.espelho.reelsHeadline;
+  const subtitle=(draft.reelsSubtitle||'').trim();
+  const seriesTag=(draft.storySeriesTag||'HISTÓRIAS REAIS · AUTOESTIMA').trim().toUpperCase();
+
+  ctx.save();
+  if(useLight){
+    ctx.shadowColor='rgba(10,7,5,0.62)';
+    ctx.shadowBlur=16;
+  }
+
+  ctx.font='400 24px Poppins, sans-serif';
+  const subLines=subtitle?wrapLines(ctx,subtitle,W-pad*2,2):[];
+  const headSize=headline.length>72?62:72;
+  const headLineH=headline.length>72?74:84;
+  ctx.font=`italic 500 ${headSize}px Cormorant, Georgia, serif`;
+  const headLines=wrapLines(ctx,headline,W-pad*2,3);
+
+  if(hasPhoto){
+    // Com foto: posiciona manchete no terço inferior da janela 4:5 para deixar o rosto livre no centro!
+    const handleY=1548;
+    const subStartY=handleY-34-subLines.length*34;
+    const headStartY=subStartY-(subLines.length?22:12)-headLines.length*headLineH;
+
+    if(seriesTag){
+      ctx.fillStyle=useLight?'#E8C988':theme.accent;
+      ctx.font='500 17px Poppins, sans-serif';
+      ctx.textBaseline='top';
+      drawTrackedText(ctx,seriesTag,W/2,headStartY-38,6,'center');
+    }
+
+    ctx.fillStyle='#FAF5EC';
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.font=`italic 500 ${headSize}px Cormorant, Georgia, serif`;
+    headLines.forEach((line,i)=>ctx.fillText(line,W/2,headStartY+i*headLineH));
+
+    if(subLines.length){
+      ctx.fillStyle='rgba(250,245,236,0.88)';
+      ctx.font='400 23px Poppins, sans-serif';
+      subLines.forEach((line,i)=>ctx.fillText(line,W/2,subStartY+i*34));
+    }
+
+    ctx.fillStyle='#E8C988';
+    ctx.fillRect(W/2-36,handleY-20,72,1.5);
+    ctx.fillStyle='rgba(250,245,236,0.94)';
+    ctx.font='500 17px Poppins, sans-serif';
+    drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,handleY,6,'center');
+  }else{
+    // Sem foto: composição editorial escultural centralizada na janela 4:5
+    if(seriesTag){
+      ctx.fillStyle=theme.accent;
+      ctx.font='500 17px Poppins, sans-serif';
+      ctx.textBaseline='top';
+      drawTrackedText(ctx,seriesTag,W/2,612,7,'center');
+    }
+    drawDiamondDivider(ctx,W/2,664,86,theme.accent);
+
+    const totalTextH=headLines.length*headLineH+(subLines.length?36+subLines.length*36:0);
+    let cy=Math.max(720,Math.round(1035-totalTextH/2));
+    ctx.fillStyle=useLight?'#FAF5EC':theme.ink;
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.font=`italic 500 ${headSize}px Cormorant, Georgia, serif`;
+    for(const line of headLines){
+      ctx.fillText(line,W/2,cy);
+      cy+=headLineH;
+    }
+    if(subLines.length){
+      cy+=24;
+      ctx.fillStyle=useLight?'rgba(250,245,236,0.84)':theme.muted;
+      ctx.font='400 24px Poppins, sans-serif';
+      for(const line of subLines){
+        ctx.fillText(line,W/2,cy);
+        cy+=36;
+      }
+    }
+    drawDiamondDivider(ctx,W/2,1492,72,useLight?'#E8C988':theme.accent,{diamondR:4});
+    ctx.fillStyle=useLight?'rgba(250,245,236,0.90)':theme.muted;
+    ctx.font='500 18px Poppins, sans-serif';
+    drawTrackedText(ctx,'@ANAMARIAJACOB · ESTÉTICA AVANÇADA',W/2,1536,5,'center');
+  }
+  ctx.restore();
+
+  // Guia visual do recorte 4:5 da grade do perfil (100% removida ao exportar PNG!)
+  if(showGuides){
+    ctx.save();
+    ctx.fillStyle='rgba(16,12,10,0.22)';
+    ctx.fillRect(0,0,W,GRID_TOP);
+    ctx.fillRect(0,GRID_BOT,W,H-GRID_BOT);
+
+    ctx.strokeStyle='rgba(226,186,104,0.95)';
+    ctx.lineWidth=2.5;
+    ctx.setLineDash([12,8]);
+    ctx.beginPath();
+    ctx.moveTo(0,GRID_TOP);ctx.lineTo(W,GRID_TOP);
+    ctx.moveTo(0,GRID_BOT);ctx.lineTo(W,GRID_BOT);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    drawGuidePill(ctx,'Área visível na grade do perfil (4:5)',W/2,GRID_TOP+26);
+    drawGuidePill(ctx,'Área visível na grade do perfil · limite inferior',W/2,GRID_BOT-26);
+    ctx.restore();
+  }
+
+  return interactiveBoxes;
+}
+
+function paintVideoOverlay(ctx,W,H,draft,assets,{showGuides=false}={}){
+  // Fundo 100% transparente real no canvas e no PNG exportado!
+  ctx.clearRect(0,0,W,H);
+
+  const isLight=(draft.overlayTone||'light')!=='dark';
+  const goldColor=isLight?'#E8C988':'#9A722D';
+  const textColor=isLight?'#FAF5EC':'#251C17';
+  const mutedColor=isLight?'rgba(250,245,236,0.92)':'rgba(37,28,23,0.88)';
+  const logoTint=isLight?'#FAF2E4':'#5C4118';
+
+  const frameBox={x:54,y:122,w:W-108,h:1648};
+
+  // Cantoneiras e filetes laterais finíssimos de alta costura
+  ctx.save();
+  if(isLight){
+    ctx.shadowColor='rgba(10,7,5,0.45)';
+    ctx.shadowBlur=10;
+  }
+  drawCoutureCorners(ctx,frameBox,goldColor,{arm:66,inset:11,innerAlpha:0.52,jewel:true});
+
+  const sideGrad=ctx.createLinearGradient(0,frameBox.y+90,0,frameBox.y+frameBox.h-90);
+  sideGrad.addColorStop(0,'rgba(232,201,136,0)');
+  sideGrad.addColorStop(0.14,isLight?'rgba(232,201,136,0.42)':'rgba(154,114,45,0.38)');
+  sideGrad.addColorStop(0.86,isLight?'rgba(232,201,136,0.42)':'rgba(154,114,45,0.38)');
+  sideGrad.addColorStop(1,'rgba(232,201,136,0)');
+  ctx.strokeStyle=sideGrad;
+  ctx.lineWidth=1.25;
+  ctx.beginPath();
+  ctx.moveTo(frameBox.x,frameBox.y+90);ctx.lineTo(frameBox.x,frameBox.y+frameBox.h-90);
+  ctx.moveTo(frameBox.x+frameBox.w,frameBox.y+90);ctx.lineTo(frameBox.x+frameBox.w,frameBox.y+frameBox.h-90);
+  ctx.stroke();
+  ctx.restore();
+
+  // Assinatura Ana Maria Jacob nítida e luminosa na zona segura superior (y ≈ 160)
+  drawCroppedLogo(ctx,assets.logoTrimmed,W/2,158,148,{
+    tint:logoTint,
+    opacity:draft.logoOpacity,
+    shadow:isLight,
+  });
+
+  ctx.save();
+  if(isLight){
+    ctx.shadowColor='rgba(10,7,5,0.68)';
+    ctx.shadowBlur=16;
+    ctx.shadowOffsetY=2;
+  }else{
+    ctx.shadowColor='rgba(255,252,246,0.65)';
+    ctx.shadowBlur=10;
+  }
+
+  const kicker=(draft.overlayKicker||'').trim().toUpperCase();
+  const overlayTitle=(draft.overlayTitle||'').trim();
+
+  if(kicker){
+    ctx.fillStyle=goldColor;
+    ctx.font='500 16px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,kicker,W/2,overlayTitle?1488:1618,7,'center');
+  }
+
+  // Frase-título opcional na base segura (y ≈ 1540)
+  if(overlayTitle){
+    ctx.fillStyle=textColor;
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    const fontSize=overlayTitle.length>38?48:56;
+    const lineH=overlayTitle.length>38?56:64;
+    ctx.font=`italic 400 ${fontSize}px Cormorant, Georgia, serif`;
+    const lines=wrapLines(ctx,overlayTitle,W-180,2);
+    const startY=lines.length>1?1526:1540;
+    lines.forEach((line,i)=>ctx.fillText(line,W/2,startY+i*lineH));
+  }
+
+  // Filete dourado + @ANAMARIAJACOB (y ≈ 1690)
+  drawDiamondDivider(ctx,W/2,1662,56,goldColor,{diamondR:3.8});
+  ctx.fillStyle=mutedColor;
+  ctx.font='500 18px Poppins, sans-serif';
+  ctx.textBaseline='top';
+  drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1688,6,'center');
+  ctx.restore();
+
+  if(showGuides){
+    ctx.save();
+    ctx.strokeStyle='rgba(226,186,104,0.65)';
+    ctx.lineWidth=1.5;
+    ctx.setLineDash([8,8]);
+    ctx.beginPath();
+    ctx.moveTo(54,285);ctx.lineTo(W-54,285);
+    ctx.moveTo(54,1635);ctx.lineTo(W-54,1635);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawGuidePill(ctx,'Zona segura de vídeo · PNG 100% transparente',W/2,360);
+    ctx.restore();
+  }
+
+  return null;
+}
+
 function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
-  const fmt=FORMATS[draft.format]||FORMATS.feed;
+  const effectiveFormat=draft.mode==='storytelling'?'story':draft.format;
+  const fmt=FORMATS[effectiveFormat]||FORMATS.feed;
   const theme=THEMES[draft.theme]||THEMES.champagne;
   canvas.width=fmt.w;
   canvas.height=fmt.h;
   const ctx=canvas.getContext('2d');
   const W=fmt.w,H=fmt.h;
-  const isStory=draft.format==='story';
-  const isSquare=draft.format==='square';
+  const isStory=effectiveFormat==='story';
+  const isSquare=effectiveFormat==='square';
+  const isTransparentOverlay=draft.mode==='storytelling'&&draft.storySubmode==='video_overlay';
 
-  // Fundo editorial base
-  const bgGrad=ctx.createLinearGradient(0,0,W*0.4,H);
-  bgGrad.addColorStop(0,theme.bg);
-  bgGrad.addColorStop(1,theme.bg2);
-  ctx.fillStyle=bgGrad;
-  ctx.fillRect(0,0,W,H);
+  if(isTransparentOverlay){
+    ctx.clearRect(0,0,W,H);
+  }else{
+    // Fundo editorial base
+    const bgGrad=ctx.createLinearGradient(0,0,W*0.4,H);
+    bgGrad.addColorStop(0,theme.bg);
+    bgGrad.addColorStop(1,theme.bg2);
+    ctx.fillStyle=bgGrad;
+    ctx.fillRect(0,0,W,H);
+  }
 
   let interactiveBoxes=null;
 
@@ -784,6 +1454,14 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
     ctx.font='500 17px Poppins, sans-serif';
     ctx.textBaseline='top';
     drawTrackedText(ctx,'@ANAMARIAJACOB · ESTÉTICA AVANÇADA',W/2,footY,5,'center');
+  }else if(draft.mode==='storytelling'){
+    if(draft.storySubmode==='reels_cover'){
+      interactiveBoxes=paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides});
+    }else if(draft.storySubmode==='video_overlay'){
+      interactiveBoxes=paintVideoOverlay(ctx,W,H,draft,assets,{showGuides});
+    }else{
+      interactiveBoxes=paintStorySequenceSlide(ctx,W,H,draft,assets,theme);
+    }
   }else{
     // Bastidores / Depoimento (capa editorial minimalista)
     const pad=Math.round(W*0.09);
@@ -993,6 +1671,120 @@ export function renderInstagramStudio(state,{patientId=''}={}){
             <button type="button" class="subtle" data-ig-action="clear-single">Remover foto</button>
           </div>
         </div>
+
+        <div class="ig-panel" data-ig-panel="storytelling" hidden>
+          <h2>2. Modelo de história real (Stories e Reels)</h2>
+          <div class="ig-submode-grid" role="group" aria-label="Modelo de História Real">
+            ${Object.entries(STORY_SUBMODES).map(([id,sm],idx)=>`<button type="button" class="ig-submode-btn ${idx===0?'active':''}" data-ig-story-submode="${id}" aria-pressed="${idx===0}"><strong>${esc(sm.label)}</strong><small>${esc(sm.hint)}</small></button>`).join('')}
+          </div>
+
+          <label class="ig-field">
+            <span>História-base inspiradora (100% segura pela LGPD · sem nomes)</span>
+            <select data-ig-story-preset>
+              ${Object.entries(STORY_PRESETS).map(([id,p],idx)=>`<option value="${id}" ${idx===0?'selected':''}>${esc(p.label)}</option>`).join('')}
+              <option value="custom">Edição livre / personalizada</option>
+            </select>
+          </label>
+
+          <div class="ig-story-box" data-ig-story-box="sequence">
+            <div class="ig-field">
+              <span>Visualizar lâmina ao vivo no quadro</span>
+              <div class="ig-slide-tabs" role="tablist" aria-label="Selecionar lâmina da sequência">
+                ${[1,2,3,4].map(n=>`<button type="button" role="tab" class="ig-slide-tab ${n===1?'active':''}" data-ig-slide="${n}" aria-selected="${n===1}">Lâmina ${n}</button>`).join('')}
+              </div>
+            </div>
+
+            <label class="ig-field"><span>Selo superior da série</span><input type="text" maxlength="44" data-ig-input="storySeriesTag" value="${esc(STORY_PRESETS.espelho.seriesTag)}"></label>
+
+            <div class="ig-story-chapters">
+              <div class="ig-story-chapter is-active" data-ig-chapter="1">
+                <div class="ig-chapter-head">
+                  <span class="ig-chapter-title"><span class="ig-chapter-num">01</span>Lâmina 01 · O Sentimento Antes</span>
+                  <button type="button" class="subtle ig-chapter-preview-btn" data-ig-slide="1">Ver lâmina 1</button>
+                </div>
+                <label class="ig-field"><span>Gancho emocional em destaque</span><textarea rows="3" maxlength="240" data-ig-input="storySlide1" data-ig-focus-slide="1">${esc(STORY_PRESETS.espelho.slide1)}</textarea></label>
+              </div>
+
+              <div class="ig-story-chapter" data-ig-chapter="2">
+                <div class="ig-chapter-head">
+                  <span class="ig-chapter-title"><span class="ig-chapter-num">02</span>Lâmina 02 · O Olhar e o Acolhimento</span>
+                  <button type="button" class="subtle ig-chapter-preview-btn" data-ig-slide="2">Ver lâmina 2</button>
+                </div>
+                <label class="ig-field"><span>Escuta clínica e cuidado sem exageros</span><textarea rows="3" maxlength="250" data-ig-input="storySlide2" data-ig-focus-slide="2">${esc(STORY_PRESETS.espelho.slide2)}</textarea></label>
+              </div>
+
+              <div class="ig-story-chapter" data-ig-chapter="3">
+                <div class="ig-chapter-head">
+                  <span class="ig-chapter-title"><span class="ig-chapter-num">03</span>Lâmina 03 · O Reencontro com a Autoestima</span>
+                  <button type="button" class="subtle ig-chapter-preview-btn" data-ig-slide="3">Ver lâmina 3</button>
+                </div>
+                <label class="ig-field"><span>Transformação emocional real</span><textarea rows="3" maxlength="250" data-ig-input="storySlide3" data-ig-focus-slide="3">${esc(STORY_PRESETS.espelho.slide3)}</textarea></label>
+                <div class="ig-upload-box">
+                  <div class="ig-box-head">
+                    <strong>Foto sutil opcional (bastidores ou resultado)</strong>
+                    <div class="ig-inline-actions">
+                      <label class="secondary ig-file-btn">Escolher foto<input type="file" accept="image/jpeg,image/png,image/webp" data-ig-upload="storyPhoto"></label>
+                      <button type="button" class="subtle" data-ig-action="clear-story-photo" data-ig-clear-story-photo hidden>Remover foto</button>
+                    </div>
+                  </div>
+                  <div class="ig-sliders" data-ig-story-photo-sliders hidden>
+                    <label><span>Zoom</span><input type="range" min="1" max="2.5" step="0.02" value="1" data-ig-frame="storyPhoto.zoom"></label>
+                    <label><span>Horiz.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="storyPhoto.offsetX"></label>
+                    <label><span>Vert.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="storyPhoto.offsetY"></label>
+                  </div>
+                  <small class="small-label">Sem identificação de paciente. A confirmação LGPD só é pedida quando você anexa foto aqui.</small>
+                </div>
+              </div>
+
+              <div class="ig-story-chapter" data-ig-chapter="4">
+                <div class="ig-chapter-head">
+                  <span class="ig-chapter-title"><span class="ig-chapter-num">04</span>Lâmina 04 · Convite Acolhedor</span>
+                  <button type="button" class="subtle ig-chapter-preview-btn" data-ig-slide="4">Ver lâmina 4</button>
+                </div>
+                <label class="ig-field"><span>Convite elegante com assinatura Ana Maria Jacob</span><textarea rows="3" maxlength="240" data-ig-input="storySlide4" data-ig-focus-slide="4">${esc(STORY_PRESETS.espelho.slide4)}</textarea></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="ig-story-box" data-ig-story-box="reels_cover" hidden>
+            <p class="ig-studio-note"><strong>Grade 4:5 protegida:</strong> a assinatura AMJ, a manchete e o @ ficam 100% dentro da área central visível na grade do perfil (linhas guia douradas na prévia).</p>
+            <label class="ig-field"><span>Selo superior discreto</span><input type="text" maxlength="44" data-ig-input="storySeriesTag" value="${esc(STORY_PRESETS.espelho.seriesTag)}"></label>
+            <label class="ig-field"><span>Manchete emocional de capa</span><textarea rows="2" maxlength="110" data-ig-input="reelsHeadline">${esc(STORY_PRESETS.espelho.reelsHeadline)}</textarea></label>
+            <label class="ig-field"><span>Subtítulo discreto</span><input type="text" maxlength="92" data-ig-input="reelsSubtitle" value="${esc(STORY_PRESETS.espelho.reelsSubtitle)}"></label>
+
+            <div class="ig-upload-box">
+              <div class="ig-box-head">
+                <strong>Foto de fundo opcional (com véu editorial suave)</strong>
+                <div class="ig-inline-actions">
+                  <label class="secondary ig-file-btn">Escolher foto<input type="file" accept="image/jpeg,image/png,image/webp" data-ig-upload="reelsPhoto"></label>
+                  <button type="button" class="subtle" data-ig-action="reset-reels-frame" data-ig-reels-photo-reset hidden>Centralizar</button>
+                  <button type="button" class="subtle" data-ig-action="clear-reels-photo" data-ig-clear-reels-photo hidden>Remover foto</button>
+                </div>
+              </div>
+              <div class="ig-sliders" data-ig-reels-photo-sliders hidden>
+                <label><span>Zoom</span><input type="range" min="1" max="2.5" step="0.02" value="1" data-ig-frame="reelsPhoto.zoom"></label>
+                <label><span>Horiz.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="reelsPhoto.offsetX"></label>
+                <label><span>Vert.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="reelsPhoto.offsetY"></label>
+              </div>
+            </div>
+
+            <label class="ig-check"><input type="checkbox" data-ig-check="showGuides" checked> <span>Linha guia do recorte 4:5 da grade do perfil (removida ao baixar o PNG)</span></label>
+          </div>
+
+          <div class="ig-story-box" data-ig-story-box="video_overlay" hidden>
+            <p class="ig-studio-note"><strong>Camada pronta para o Edits e Stories:</strong> o quadriculado da prévia mostra a transparência real. Ao baixar, o PNG vem com fundo 100% transparente para sobrepor ao vídeo gravado.</p>
+            <label class="ig-field">
+              <span>Cor da assinatura e cantoneiras sobre o vídeo</span>
+              <select data-ig-select="overlayTone">
+                <option value="light" selected>Marfim luminoso e dourado (ideal para a maioria dos vídeos)</option>
+                <option value="dark">Bronze escuro e dourado (para vídeos com fundo muito claro)</option>
+              </select>
+            </label>
+            <label class="ig-field"><span>Selo superior discreto (opcional)</span><input type="text" maxlength="40" data-ig-input="overlayKicker" value="HISTÓRIAS REAIS" placeholder="Ex.: HISTÓRIAS REAIS"></label>
+            <label class="ig-field"><span>Frase-título na base segura (opcional)</span><input type="text" maxlength="64" data-ig-input="overlayTitle" value="${esc(STORY_PRESETS.espelho.overlayTitle)}" placeholder="Deixe vazio para usar apenas assinatura e moldura"></label>
+            <label class="ig-check"><input type="checkbox" data-ig-check="showGuides" checked> <span>Linha guia da zona segura de vídeo (removida ao baixar o PNG)</span></label>
+          </div>
+        </div>
       </div>
 
       <div class="ig-preview-col">
@@ -1002,11 +1794,16 @@ export function renderInstagramStudio(state,{patientId=''}={}){
               <strong>Prévia editorial</strong>
               <small data-ig-dimensions>1080 × 1350 px · Arraste a foto para enquadrar</small>
             </div>
-            <span class="ig-live-pill">Alta resolução</span>
+            <span class="ig-live-pill" data-ig-live-pill>Alta resolução</span>
           </div>
 
           <div class="ig-canvas-stage" data-ig-stage>
             <canvas data-ig-canvas aria-label="Prévia da arte para Instagram"></canvas>
+            <span class="ig-transparency-badge" data-ig-transparent-badge hidden>Fundo 100% transparente no PNG baixado</span>
+          </div>
+
+          <div class="ig-slide-tabs" data-ig-preview-slides role="tablist" aria-label="Navegação rápida entre lâminas" hidden>
+            ${[1,2,3,4].map(n=>`<button type="button" role="tab" class="ig-slide-tab ${n===1?'active':''}" data-ig-slide="${n}" aria-selected="${n===1}">Lâmina ${n}</button>`).join('')}
           </div>
 
           <label class="ig-check ig-consent-check" data-ig-consent-box>
@@ -1015,6 +1812,7 @@ export function renderInstagramStudio(state,{patientId=''}={}){
           </label>
 
           <div class="ig-export-actions">
+            <button type="button" class="secondary ig-seq-download-btn" data-ig-action="download-sequence" hidden>Baixar as 4 lâminas em sequência (PNG)</button>
             <button type="button" class="primary" data-ig-action="download">Baixar imagem PNG (alta resolução)</button>
             <button type="button" class="secondary" data-ig-action="share">Compartilhar (iPhone / Edits / Instagram)</button>
           </div>
@@ -1025,6 +1823,20 @@ export function renderInstagramStudio(state,{patientId=''}={}){
           <summary class="ig-caption-summary"><span>Sugestão de legenda pronta</span><button type="button" class="secondary" data-ig-action="copy-caption">Copiar legenda</button></summary>
           <textarea rows="5" data-ig-caption aria-label="Legenda sugerida para Instagram"></textarea>
         </details>
+
+        <details class="card ig-caption-card ig-script-card" data-ig-script-card open hidden>
+          <summary class="ig-caption-summary">
+            <span class="ig-summary-title">
+              <span>Roteiro falado sugerido para gravar o Reels / Stories</span>
+              <small>30 a 45 segundos · Fala natural em 1ª pessoa olhando para a câmera</small>
+            </span>
+            <span class="ig-summary-actions">
+              <button type="button" class="subtle" data-ig-action="refresh-script">↻ Atualizar</button>
+              <button type="button" class="secondary" data-ig-action="copy-script">Copiar roteiro</button>
+            </span>
+          </summary>
+          <textarea rows="8" data-ig-script aria-label="Roteiro falado sugerido para gravar o Reels ou Stories"></textarea>
+        </details>
       </div>
     </div>
   </section>`;
@@ -1034,13 +1846,21 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
   const studio=root?.querySelector?.('[data-ig-studio]');
   if(!studio)return{dispose(){}};
   const canvas=studio.querySelector('[data-ig-canvas]');
+  const stageEl=studio.querySelector('[data-ig-stage]');
+  const transparentBadge=studio.querySelector('[data-ig-transparent-badge]');
+  const livePill=studio.querySelector('[data-ig-live-pill]');
+  const previewSlidesEl=studio.querySelector('[data-ig-preview-slides]');
   const captionEl=studio.querySelector('[data-ig-caption]');
+  const scriptCardEl=studio.querySelector('[data-ig-script-card]');
+  const scriptEl=studio.querySelector('[data-ig-script]');
   const consentBox=studio.querySelector('[data-ig-consent-box]');
   const consentState=studio.querySelector('[data-ig-consent-state]');
   const shareBtn=studio.querySelector('[data-ig-action="share"]');
   const downloadBtn=studio.querySelector('[data-ig-action="download"]');
+  const seqDownloadBtn=studio.querySelector('[data-ig-action="download-sequence"]');
   const chartPhotosEl=studio.querySelector('[data-ig-chart-photos]');
 
+  const defaultPreset=STORY_PRESETS.espelho;
   const draft={
     mode:'before_after',
     format:'feed',
@@ -1056,6 +1876,8 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     before:{zoom:1,offsetX:0,offsetY:0},
     after:{zoom:1,offsetX:0,offsetY:0},
     single:{zoom:1,offsetX:0,offsetY:0},
+    storyPhoto:{zoom:1,offsetX:0,offsetY:0},
+    reelsPhoto:{zoom:1,offsetX:0,offsetY:0},
     slotsTitle:'Horários disponíveis',
     slotsSubtitle:'Atendimento individualizado · Betim/MG',
     slotsText:studio.querySelector('[data-ig-input="slotsText"]')?.value||'',
@@ -1065,13 +1887,30 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     bullet3:studio.querySelector('[data-ig-input="bullet3"]')?.value||'',
     quoteText:studio.querySelector('[data-ig-input="quoteText"]')?.value||'',
     quoteAuthor:studio.querySelector('[data-ig-input="quoteAuthor"]')?.value||'',
+    storySubmode:'sequence',
+    storyPreset:'espelho',
+    storySlide:1,
+    storySeriesTag:defaultPreset.seriesTag,
+    storySlide1:defaultPreset.slide1,
+    storySlide2:defaultPreset.slide2,
+    storySlide3:defaultPreset.slide3,
+    storySlide4:defaultPreset.slide4,
+    reelsHeadline:defaultPreset.reelsHeadline,
+    reelsSubtitle:defaultPreset.reelsSubtitle,
+    overlayTone:'light',
+    overlayKicker:'HISTÓRIAS REAIS',
+    overlayTitle:defaultPreset.overlayTitle,
   };
-  const assets={logoTrimmed:null,before:null,after:null,single:null};
+  const assets={logoTrimmed:null,before:null,after:null,single:null,storyPhoto:null,reelsPhoto:null};
   const tempUrls=new Set();
-  let disposed=false,captionTouched=false,lastBoxes=null,drag=null;
+  let disposed=false,captionTouched=false,scriptTouched=false,lastBoxes=null,drag=null;
+
+  const needsConsent=()=>
+    draft.mode==='before_after'||
+    (draft.mode==='storytelling'&&draft.storySubmode==='sequence'&&Boolean(assets.storyPhoto));
 
   const syncFrameSliders=()=>{
-    for(const slot of ['before','after']){
+    for(const slot of ['before','after','storyPhoto','reelsPhoto']){
       for(const prop of ['zoom','offsetX','offsetY']){
         const el=studio.querySelector(`[data-ig-frame="${slot}.${prop}"]`);
         if(el)el.value=String(draft[slot][prop]);
@@ -1079,8 +1918,63 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     }
   };
 
+  const syncStoryUi=()=>{
+    const isStoryMode=draft.mode==='storytelling';
+    const isSeq=isStoryMode&&draft.storySubmode==='sequence';
+    const isOverlay=isStoryMode&&draft.storySubmode==='video_overlay';
+
+    if(stageEl){
+      stageEl.classList.toggle('is-transparent-mode',isOverlay);
+      stageEl.classList.toggle('is-transparent-light',isOverlay&&draft.overlayTone==='dark');
+    }
+    if(transparentBadge)transparentBadge.hidden=!isOverlay;
+    if(livePill)livePill.textContent=isOverlay?'PNG transparente':'Alta resolução';
+    if(previewSlidesEl)previewSlidesEl.hidden=!isSeq;
+    if(seqDownloadBtn)seqDownloadBtn.hidden=!isSeq;
+    if(scriptCardEl)scriptCardEl.hidden=!isStoryMode;
+
+    studio.querySelectorAll('[data-ig-story-submode]').forEach(btn=>{
+      const on=btn.dataset.igStorySubmode===draft.storySubmode;
+      btn.classList.toggle('active',on);
+      btn.setAttribute('aria-pressed',String(on));
+    });
+    studio.querySelectorAll('[data-ig-story-box]').forEach(box=>{
+      box.hidden=box.dataset.igStoryBox!==draft.storySubmode;
+    });
+    studio.querySelectorAll('.ig-slide-tab[data-ig-slide]').forEach(btn=>{
+      const on=Number(btn.dataset.igSlide)===draft.storySlide;
+      btn.classList.toggle('active',on);
+      btn.setAttribute('aria-selected',String(on));
+    });
+    studio.querySelectorAll('[data-ig-chapter]').forEach(card=>{
+      card.classList.toggle('is-active',Number(card.dataset.igChapter)===draft.storySlide);
+    });
+    studio.querySelectorAll('[data-ig-format]').forEach(btn=>{
+      const fmtId=btn.dataset.igFormat;
+      const activeFmt=isStoryMode?'story':draft.format;
+      const on=fmtId===activeFmt;
+      btn.disabled=isStoryMode&&fmtId!=='story';
+      btn.classList.toggle('active',on);
+      btn.setAttribute('aria-pressed',String(on));
+    });
+
+    const hasStoryPhoto=Boolean(assets.storyPhoto);
+    const storyPhotoSliders=studio.querySelector('[data-ig-story-photo-sliders]');
+    const clearStoryPhotoBtn=studio.querySelector('[data-ig-clear-story-photo]');
+    if(storyPhotoSliders)storyPhotoSliders.hidden=!hasStoryPhoto;
+    if(clearStoryPhotoBtn)clearStoryPhotoBtn.hidden=!hasStoryPhoto;
+
+    const hasReelsPhoto=Boolean(assets.reelsPhoto);
+    const reelsPhotoSliders=studio.querySelector('[data-ig-reels-photo-sliders]');
+    const clearReelsPhotoBtn=studio.querySelector('[data-ig-clear-reels-photo]');
+    const resetReelsPhotoBtn=studio.querySelector('[data-ig-reels-photo-reset]');
+    if(reelsPhotoSliders)reelsPhotoSliders.hidden=!hasReelsPhoto;
+    if(clearReelsPhotoBtn)clearReelsPhotoBtn.hidden=!hasReelsPhoto;
+    if(resetReelsPhotoBtn)resetReelsPhotoBtn.hidden=!hasReelsPhoto;
+  };
+
   const syncButtons=()=>{
-    const needsAuth=draft.mode==='before_after';
+    const needsAuth=needsConsent();
     if(consentBox)consentBox.hidden=!needsAuth;
     const blocked=needsAuth&&!draft.authorized;
     if(consentBox){
@@ -1088,13 +1982,10 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       if(!blocked)consentBox.classList.remove('is-attention');
     }
     if(consentState)consentState.textContent=blocked?'Marque esta caixa para liberar o envio e o salvamento da imagem.':'Autorização confirmada · pronto para baixar ou compartilhar.';
-    if(shareBtn){
-      shareBtn.classList.toggle('is-locked',blocked);
-      shareBtn.setAttribute('aria-disabled',String(blocked));
-    }
-    if(downloadBtn){
-      downloadBtn.classList.toggle('is-locked',blocked);
-      downloadBtn.setAttribute('aria-disabled',String(blocked));
+    for(const btn of [shareBtn,downloadBtn,seqDownloadBtn]){
+      if(!btn)continue;
+      btn.classList.toggle('is-locked',blocked);
+      btn.setAttribute('aria-disabled',String(blocked));
     }
   };
 
@@ -1106,18 +1997,42 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       consentBox.scrollIntoView?.({behavior:'smooth',block:'center'});
       consentBox.querySelector('input')?.focus?.();
     }
-    notify('Marque a caixa de autorização de imagem logo acima para liberar o download e o compartilhamento.',true);
+    notify('Marque a caixa de autorização de imagem (LGPD) logo acima para liberar o download e o compartilhamento.',true);
   };
 
   const redraw=(exportMode=false)=>{
     if(disposed)return;
-    const fmt=FORMATS[draft.format]||FORMATS.feed;
+    const effectiveFormat=draft.mode==='storytelling'?'story':draft.format;
+    const fmt=FORMATS[effectiveFormat]||FORMATS.feed;
     const dimEl=studio.querySelector('[data-ig-dimensions]');
-    if(dimEl)dimEl.textContent=`${fmt.w} × ${fmt.h} px · ${draft.mode==='before_after'?'Arraste na foto para enquadrar':'PNG em alta resolução'}`;
+    if(dimEl){
+      if(draft.mode==='storytelling'){
+        const detail=draft.storySubmode==='video_overlay'
+          ?'Fundo 100% transparente para o Edits / Stories'
+          :draft.storySubmode==='reels_cover'
+            ?(assets.reelsPhoto?'Arraste a foto · grade 4:5 protegida':'Grade 4:5 do perfil protegida')
+            :`Lâmina 0${draft.storySlide} de 04${draft.storySlide===3&&assets.storyPhoto?' · Arraste a foto para enquadrar':''}`;
+        dimEl.textContent=`${fmt.w} × ${fmt.h} px · ${detail}`;
+      }else{
+        dimEl.textContent=`${fmt.w} × ${fmt.h} px · ${draft.mode==='before_after'?'Arraste na foto para enquadrar':'PNG em alta resolução'}`;
+      }
+    }
     const hintEl=studio.querySelector('[data-ig-format-hint]');
-    if(hintEl)hintEl.textContent=fmt.hint;
-    lastBoxes=paintCanvas(canvas,draft,assets,{showGuides:!exportMode&&draft.showGuides&&draft.mode==='before_after'});
+    if(hintEl){
+      hintEl.textContent=draft.mode==='storytelling'
+        ?(draft.storySubmode==='video_overlay'
+          ?'1080 × 1920 (9:16) · PNG 100% transparente para sobrepor ao vídeo no Edits ou Stories'
+          :'1080 × 1920 (9:16) · Proporção vertical nativa para Stories, Reels e Edits')
+        :fmt.hint;
+    }
+    const guidesActive=!exportMode&&draft.showGuides&&(
+      draft.mode==='before_after'||
+      (draft.mode==='storytelling'&&(draft.storySubmode==='reels_cover'||draft.storySubmode==='video_overlay'))
+    );
+    lastBoxes=paintCanvas(canvas,draft,assets,{showGuides:guidesActive});
     if(!captionTouched&&captionEl)captionEl.value=captionFor(draft);
+    if(!scriptTouched&&scriptEl)scriptEl.value=spokenScriptFor(draft);
+    syncStoryUi();
     syncButtons();
   };
 
@@ -1169,7 +2084,7 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     const pt=canvasCoords(event);
     if(!pt)return;
     let slot=null;
-    for(const key of ['before','after','single']){
+    for(const key of ['before','after','single','storyPhoto','reelsPhoto']){
       const b=lastBoxes[key];
       if(b&&pt.x>=b.x&&pt.x<=b.x+b.w&&pt.y>=b.y&&pt.y<=b.y+b.h&&assets[key]){slot=key;break;}
     }
@@ -1196,22 +2111,70 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     drag=null;
   };
 
-  async function exportBlob(){
+  async function exportBlob(targetDraft=draft){
     // Renderiza SEMPRE sem linhas guia antes de exportar o PNG final!
-    paintCanvas(canvas,draft,assets,{showGuides:false});
+    paintCanvas(canvas,targetDraft,assets,{showGuides:false});
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png',1));
     redraw();
     if(!blob)throw Error('Não foi possível gerar a imagem agora. Tente novamente.');
     return blob;
   }
 
-  const fileName=()=>`ana-maria-jacob-${draft.mode.replace('_','-')}-${draft.format}.png`;
+  const triggerDownload=(blob,name)=>{
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+  };
+
+  const fileName=()=>{
+    if(draft.mode==='storytelling'){
+      if(draft.storySubmode==='reels_cover')return 'ana-maria-jacob-capa-reels-grade-4x5.png';
+      if(draft.storySubmode==='video_overlay')return 'ana-maria-jacob-moldura-transparente-edits.png';
+      return `ana-maria-jacob-historia-real-lamina-0${draft.storySlide}.png`;
+    }
+    return `ana-maria-jacob-${draft.mode.replace('_','-')}-${draft.format}.png`;
+  };
+
+  const applyStoryPreset=presetId=>{
+    const p=STORY_PRESETS[presetId];
+    if(!p)return;
+    draft.storyPreset=presetId;
+    draft.storySeriesTag=p.seriesTag;
+    draft.storySlide1=p.slide1;
+    draft.storySlide2=p.slide2;
+    draft.storySlide3=p.slide3;
+    draft.storySlide4=p.slide4;
+    draft.reelsHeadline=p.reelsHeadline;
+    draft.reelsSubtitle=p.reelsSubtitle;
+    draft.overlayTitle=p.overlayTitle;
+    const fields={
+      storySeriesTag:p.seriesTag,
+      storySlide1:p.slide1,
+      storySlide2:p.slide2,
+      storySlide3:p.slide3,
+      storySlide4:p.slide4,
+      reelsHeadline:p.reelsHeadline,
+      reelsSubtitle:p.reelsSubtitle,
+      overlayTitle:p.overlayTitle,
+    };
+    for(const [k,val] of Object.entries(fields)){
+      studio.querySelectorAll(`[data-ig-input="${k}"]`).forEach(el=>{el.value=val;});
+    }
+    captionTouched=false;
+    scriptTouched=false;
+    redraw();
+  };
 
   const onClick=async event=>{
     const modeBtn=event.target.closest('[data-ig-mode]');
     if(modeBtn){
       draft.mode=modeBtn.dataset.igMode;
-      draft.format=draft.mode==='slots'?'story':'feed';
+      draft.format=(draft.mode==='slots'||draft.mode==='storytelling')?'story':'feed';
       if(draft.mode==='before_after'&&draft.composition==='cinema')draft.composition='fullbleed';
       studio.querySelectorAll('[data-ig-mode]').forEach(b=>{const on=b.dataset.igMode===draft.mode;b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
       studio.querySelectorAll('[data-ig-panel]').forEach(p=>{p.hidden=p.dataset.igPanel!==draft.mode;});
@@ -1221,8 +2184,22 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       redraw();
       return;
     }
+    const submodeBtn=event.target.closest('[data-ig-story-submode]');
+    if(submodeBtn){
+      draft.storySubmode=submodeBtn.dataset.igStorySubmode;
+      captionTouched=false;
+      redraw();
+      return;
+    }
+    const slideBtn=event.target.closest('[data-ig-slide]');
+    if(slideBtn){
+      draft.storySlide=Math.max(1,Math.min(4,Number(slideBtn.dataset.igSlide)||1));
+      redraw();
+      return;
+    }
     const fmtBtn=event.target.closest('[data-ig-format]');
     if(fmtBtn){
+      if(fmtBtn.disabled||draft.mode==='storytelling')return;
       draft.format=fmtBtn.dataset.igFormat;
       if(draft.mode==='before_after'){
         draft.composition=draft.format==='story'?'cinema':'fullbleed';
@@ -1266,7 +2243,7 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     const actionBtn=event.target.closest('[data-ig-action]');
     if(!actionBtn)return;
     const action=actionBtn.dataset.igAction;
-    if(action==='copy-caption')event.preventDefault();
+    if(action==='copy-caption'||action==='copy-script'||action==='refresh-script')event.preventDefault();
     try{
       if(action==='swap'){
         [assets.before,assets.after]=[assets.after,assets.before];
@@ -1284,9 +2261,25 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
         draft.single={zoom:1,offsetX:0,offsetY:0};
         syncFrameSliders();
         redraw();
+      }else if(action==='reset-reels-frame'){
+        draft.reelsPhoto={zoom:1,offsetX:0,offsetY:0};
+        syncFrameSliders();
+        redraw();
       }else if(action==='clear-single'){
         assets.single=null;
         redraw();
+      }else if(action==='clear-story-photo'){
+        assets.storyPhoto=null;
+        draft.storyPhoto={zoom:1,offsetX:0,offsetY:0};
+        syncFrameSliders();
+        redraw();
+        notify('Foto removida da Lâmina 3.');
+      }else if(action==='clear-reels-photo'){
+        assets.reelsPhoto=null;
+        draft.reelsPhoto={zoom:1,offsetX:0,offsetY:0};
+        syncFrameSliders();
+        redraw();
+        notify('Foto de capa removida.');
       }else if(action==='refresh-slots'){
         const fresh=nextAvailableDaysText(getState?.());
         draft.slotsText=fresh;
@@ -1298,26 +2291,39 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
         const text=captionEl?.value||captionFor(draft);
         await navigator.clipboard.writeText(text);
         notify('Legenda copiada!');
+      }else if(action==='copy-script'){
+        const text=scriptEl?.value||spokenScriptFor(draft);
+        await navigator.clipboard.writeText(text);
+        notify('Roteiro falado copiado!');
+      }else if(action==='refresh-script'){
+        scriptTouched=false;
+        if(scriptEl)scriptEl.value=spokenScriptFor(draft);
+        notify('Roteiro atualizado a partir dos textos das 4 lâminas.');
+      }else if(action==='download-sequence'){
+        if(needsConsent()&&!draft.authorized){remindConsent();return;}
+        for(const slideNum of [1,2,3,4]){
+          const blob=await exportBlob({...draft,storySlide:slideNum});
+          triggerDownload(blob,`ana-maria-jacob-historia-real-lamina-0${slideNum}.png`);
+          if(slideNum<4)await new Promise(resolve=>setTimeout(resolve,260));
+        }
+        redraw();
+        notify('As 4 lâminas foram baixadas em sequência (PNG em alta resolução).');
       }else if(action==='download'){
-        if(draft.mode==='before_after'&&!draft.authorized){remindConsent();return;}
+        if(needsConsent()&&!draft.authorized){remindConsent();return;}
         const blob=await exportBlob();
-        const url=URL.createObjectURL(blob);
-        const a=document.createElement('a');
-        a.href=url;a.download=fileName();a.click();
-        setTimeout(()=>URL.revokeObjectURL(url),10000);
-        notify('Arte baixada em alta resolução (PNG).');
+        triggerDownload(blob,fileName());
+        notify(draft.mode==='storytelling'&&draft.storySubmode==='video_overlay'
+          ?'Moldura PNG com fundo 100% transparente baixada!'
+          :'Arte baixada em alta resolução (PNG).');
       }else if(action==='share'){
-        if(draft.mode==='before_after'&&!draft.authorized){remindConsent();return;}
+        if(needsConsent()&&!draft.authorized){remindConsent();return;}
         const blob=await exportBlob();
         const file=new File([blob],fileName(),{type:'image/png'});
         if(navigator.canShare?.({files:[file]})&&navigator.share){
           await navigator.share({files:[file],title:'Arte · Ana Maria Jacob',text:captionEl?.value||''});
           notify('Pronto! Escolha Edits, Instagram, AirDrop ou Salvar imagem.');
         }else{
-          const url=URL.createObjectURL(blob);
-          const a=document.createElement('a');
-          a.href=url;a.download=fileName();a.click();
-          setTimeout(()=>URL.revokeObjectURL(url),10000);
+          triggerDownload(blob,fileName());
           notify('Imagem baixada em PNG. No iPhone ou Android, este botão envia direto para o Edits e o Instagram.');
         }
       }
@@ -1326,11 +2332,32 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     }
   };
 
+  const onFocusIn=event=>{
+    const slideAttr=event.target?.dataset?.igFocusSlide;
+    if(slideAttr&&draft.mode==='storytelling'&&draft.storySubmode==='sequence'){
+      const targetSlide=Number(slideAttr);
+      if(targetSlide>=1&&targetSlide<=4&&draft.storySlide!==targetSlide){
+        draft.storySlide=targetSlide;
+        redraw();
+      }
+    }
+  };
+
   const onInput=event=>{
     const el=event.target;
     if(el===captionEl){captionTouched=true;return;}
+    if(el===scriptEl){scriptTouched=true;return;}
     if(el.dataset.igInput){
-      draft[el.dataset.igInput]=el.value;
+      const key=el.dataset.igInput;
+      draft[key]=el.value;
+      if(key==='storySeriesTag'){
+        studio.querySelectorAll('[data-ig-input="storySeriesTag"]').forEach(inp=>{if(inp!==el)inp.value=el.value;});
+      }
+      if(/^storySlide[1-4]$/.test(key)){
+        const presetSel=studio.querySelector('[data-ig-story-preset]');
+        if(presetSel&&presetSel.value!=='custom')presetSel.value='custom';
+        draft.storyPreset='custom';
+      }
       redraw();
     }else if(el.dataset.igFrame){
       const [slot,prop]=el.dataset.igFrame.split('.');
@@ -1341,6 +2368,11 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
 
   const onChange=async event=>{
     const el=event.target;
+    if(el.matches('[data-ig-story-preset]')){
+      if(el.value!=='custom')applyStoryPreset(el.value);
+      else draft.storyPreset='custom';
+      return;
+    }
     if(el.matches('[data-ig-select]')){
       const key=el.dataset.igSelect;
       draft[key]=key==='logoOpacity'?Number(el.value):el.value;
@@ -1348,7 +2380,11 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       return;
     }
     if(el.matches('[data-ig-check]')){
-      draft[el.dataset.igCheck]=el.checked;
+      const key=el.dataset.igCheck;
+      draft[key]=el.checked;
+      if(key==='showGuides'){
+        studio.querySelectorAll('[data-ig-check="showGuides"]').forEach(chk=>{if(chk!==el)chk.checked=el.checked;});
+      }
       redraw();
       return;
     }
@@ -1386,9 +2422,15 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       try{
         const img=await loadImage(url);
         if(disposed)return;
-        assets[el.dataset.igUpload]=img;
+        const slot=el.dataset.igUpload;
+        assets[slot]=img;
+        if(slot==='storyPhoto'&&draft.mode==='storytelling'&&draft.storySubmode==='sequence'){
+          draft.storySlide=3;
+        }
         redraw();
-        notify('Fotografia encaixada na prévia.');
+        notify(slot==='storyPhoto'
+          ?'Foto encaixada na Lâmina 3 · marque a autorização LGPD antes de baixar.'
+          :'Fotografia encaixada na prévia.');
       }catch(error){notify(error.message,true);}
       el.value='';
     }
@@ -1398,6 +2440,7 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
   window.addEventListener('pointermove',onPointerMove);
   window.addEventListener('pointerup',onPointerUp);
   studio.addEventListener('click',onClick);
+  studio.addEventListener('focusin',onFocusIn);
   studio.addEventListener('input',onInput);
   studio.addEventListener('change',onChange);
   redraw();
@@ -1409,6 +2452,7 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       window.removeEventListener('pointermove',onPointerMove);
       window.removeEventListener('pointerup',onPointerUp);
       studio.removeEventListener('click',onClick);
+      studio.removeEventListener('focusin',onFocusIn);
       studio.removeEventListener('input',onInput);
       studio.removeEventListener('change',onChange);
       for(const url of tempUrls)URL.revokeObjectURL(url);

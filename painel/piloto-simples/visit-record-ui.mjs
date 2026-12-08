@@ -1,6 +1,8 @@
 // Read-only presentation. Rendering and photo selection never change the workspace.
 import {annotationCheck,fanRays} from './domain.mjs';
 import {resolveMarkingProcedure,visitProcedureSnapshots} from './operations-domain.mjs';
+import {load,isConnected} from './runtime-store.mjs';
+import {openPatientPassportModal} from './patient-passport.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rows=value=>Array.isArray(value)?value:[];
 const informed=value=>typeof value==='string'&&value.trim()?value:'Não informado';
@@ -96,16 +98,32 @@ export function renderVisitRecord(state,{patientId,visitId,connected=false,photo
  const patient=rows(state?.patients).find(p=>p.id===patientId),visit=rows(state?.visits).find(v=>v.id===visitId&&v.patientId===patientId);
  if(!patient||!visit)return'<section class="vr-page"><p class="vr-empty" role="status">Atendimento não encontrado para esta paciente.</p><a class="vr-text-link" href="#pacientes">Voltar para pacientes</a></section>';
  const status=visitStatus(visit),procedure=visit.completionSnapshot?.procedure||visit.procedureSnapshot,financial=visitRecordFinancials(state,visit),base=route(patient.id,visit.id),appointment=rows(state.appointments).find(a=>a.id===visit.appointmentId&&a.patientId===patient.id),professional=rows(state.clinic?.professionals).find(p=>p.id===(visit.professionalId||appointment?.professionalId)),time=/^([01]\d|2[0-3]):[0-5]\d$/.test(visit.time||appointment?.time||'')?visit.time||appointment.time:'Horário não informado';
+ const usage=rows(visit.completionSnapshot?.consumptions??visit.consumptions),showPassport=status.tone==='complete'||(status.tone!=='cancelled'&&usage.length>0);
  let title=procedure?.name||visit.service;try{const procedures=preservedExecutions(visit).length?preservedExecutions(visit).map(x=>x.procedureSnapshot):visitProcedureSnapshots(visit);if(procedures.length&&(!visit.completionSnapshot?.procedure||preservedExecutions(visit).length))title=procedures.map(p=>p.name).join(' + ');}catch{}
- return`<article class="vr-page" data-vr-record data-vr-visit="${esc(visit.id)}"><a class="vr-back" href="${esc(route(patient.id))}">← ${esc(informed(patient.name))}</a><header class="vr-heading"><div><p class="vr-eyebrow">ATENDIMENTO</p><h1>${esc(informed(title))}</h1><p class="vr-date">${esc(longDay(visit.date))} <span aria-hidden="true">·</span> ${esc(time)}</p><div class="vr-meta"><span class="vr-status vr-status-${status.tone}">${status.label}</span><span>${esc(professional?.name||'Profissional não informada')}</span>${!connected?'<span>Ambiente local</span>':''}</div></div><div class="vr-toolbar">${actionLink(base+'/documentos','Consentimentos e anamnese')}<button type="button" class="vr-button" data-action="print-visit">Imprimir / salvar PDF</button>${status.editable?actionLink(base+'/registro','Continuar atendimento',true):actionLink(base+'/registro','Ver registro completo')}</div></header><div class="vr-layout"><div class="vr-main">${photosAndPoints(visit,procedure,photoId,base)}</div><aside class="vr-side" aria-label="Resumo do atendimento">${procedureCard(visit,procedure,status,financial)}${productsCard(visit)}${notesCard(visit)}${financialCard(state,visit)}</aside></div><footer class="vr-record-footer"><span>Ana Maria Jacob · Registro de atendimento</span><span>Informações privadas da paciente</span></footer></article>`;
+ return`<article class="vr-page" data-vr-record data-vr-visit="${esc(visit.id)}" data-vr-patient="${esc(patient.id)}"><a class="vr-back" href="${esc(route(patient.id))}">← ${esc(informed(patient.name))}</a><header class="vr-heading"><div><p class="vr-eyebrow">ATENDIMENTO</p><h1>${esc(informed(title))}</h1><p class="vr-date">${esc(longDay(visit.date))} <span aria-hidden="true">·</span> ${esc(time)}</p><div class="vr-meta"><span class="vr-status vr-status-${status.tone}">${status.label}</span><span>${esc(professional?.name||'Profissional não informada')}</span>${!connected?'<span>Ambiente local</span>':''}</div></div><div class="vr-toolbar">${actionLink(base+'/documentos','Consentimentos e anamnese')}${showPassport?`<button type="button" class="vr-button" data-visit-passport="${esc(visit.id)}" data-patient-id="${esc(patient.id)}">Passaporte pós-procedimento / PDF</button>`:''}<button type="button" class="vr-button" data-action="print-visit">Imprimir / salvar PDF</button>${status.editable?actionLink(base+'/registro','Continuar atendimento',true):actionLink(base+'/registro','Ver registro completo')}</div></header><div class="vr-layout"><div class="vr-main">${photosAndPoints(visit,procedure,photoId,base)}</div><aside class="vr-side" aria-label="Resumo do atendimento">${procedureCard(visit,procedure,status,financial)}${productsCard(visit)}${notesCard(visit)}${financialCard(state,visit)}</aside></div><footer class="vr-record-footer"><span>Ana Maria Jacob · Registro de atendimento</span><span>Informações privadas da paciente</span></footer></article>`;
 }
 
-/** Selects an already rendered photograph and its legend. No network, persistence,
- * navigation or medical operation occurs here. The host loads data-photo-src. */
-export function mountVisitRecord(root,{onPhotoSelect}={}){
+/** Selects an already rendered photograph and its legend, and opens the read-only
+ * post-procedure passport when requested. Never writes to workspace state. */
+export function mountVisitRecord(root,{onPhotoSelect,onPassport,getState,state,notify}={}){
  const record=root?.matches?.('[data-vr-record]')?root:root?.querySelector?.('[data-vr-record]');
  if(!record)return()=>{};
  const select=record.querySelector('[data-vr-photo-select]');
  const change=()=>{const value=select.value;if(!/^\d+$/.test(value))return;const selected=record.querySelector(`[data-vr-photo-panel="${value}"]`);if(!selected)return;record.querySelectorAll('[data-vr-photo-panel]').forEach(panel=>{panel.hidden=panel.dataset.vrPhotoPanel!==value;});record.querySelectorAll('[data-vr-legend-panel]').forEach(panel=>{panel.hidden=panel.dataset.vrLegendPanel!==value;});const counter=record.querySelector('[data-vr-photo-count]');if(counter)counter.textContent=(Number(value)+1)+' de '+select.options.length;const photoId=selected.querySelector('[data-photo-src]')?.dataset.photoSrc;if(photoId&&typeof onPhotoSelect==='function')onPhotoSelect(photoId);};
- select?.addEventListener('change',change);if(select)change();return()=>select?.removeEventListener('change',change);
+ const onClick=async event=>{
+  const trigger=event.target?.closest?.('[data-visit-passport]');
+  if(!trigger||!record.contains(trigger))return;
+  event.preventDefault();
+  const vId=trigger.dataset.visitPassport||record.dataset.vrVisit;
+  const pId=trigger.dataset.patientId||record.dataset.vrPatient;
+  try{
+   if(typeof onPassport==='function'){await onPassport({visitId:vId,patientId:pId});return;}
+   const current=typeof getState==='function'?getState():state||await load();
+   openPatientPassportModal(current,{patientId:pId,visitId:vId,connected:isConnected(),notify});
+  }catch(error){notify?.(error.message,true);}
+ };
+ select?.addEventListener('change',change);
+ record.addEventListener('click',onClick);
+ if(select)change();
+ return()=>{select?.removeEventListener('change',change);record.removeEventListener('click',onClick);};
 }

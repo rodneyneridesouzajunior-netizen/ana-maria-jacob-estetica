@@ -22,3 +22,24 @@
 @media(max-width:1050px){.catalog-landing{gap:14px}.catalog-entry{padding:22px;min-height:250px}.catalog-entry-copy strong{font-size:22px}.catalog-root .page-heading{flex-wrap:wrap}.catalog-root .op-actions{gap:8px}.catalog-list{padding:20px}}
 @media(max-width:760px){.catalog-landing{grid-template-columns:1fr;gap:14px}.catalog-entry{min-height:0;flex-direction:row;gap:18px;padding:22px 48px 22px 20px}.catalog-entry-icon{width:50px;height:50px;border-radius:15px;font-size:27px;flex-shrink:0}.catalog-entry-copy strong{font-size:21px}.catalog-entry-copy>span{font-size:14px}.catalog-entry-arrow{top:26px;right:18px;font-size:20px}.catalog-toolbar{grid-template-columns:1fr;gap:0}.catalog-list,.catalog-history{padding:16px}.catalog-nav{gap:3px}.catalog-root .catalog-tab,.catalog-root .catalog-text-button{padding:9px 10px}.catalog-root .op-actions{width:100%}.catalog-list td,.catalog-list th{padding:13px 12px}.catalog-history>summary span{display:block;margin-left:0}}
 @media(prefers-reduced-motion:reduce){.catalog-entry{transition:none}.catalog-entry:hover{transform:none}}
+/* Painel executivo de estoque, alternador produto/lotes e leitura de frasco aberto */
+.stock-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 20px}
+.stock-kpi{background:#fff;border:1px solid var(--line,#e9e1e5);border-radius:20px;padding:18px 20px;box-shadow:0 6px 20px #70304608;min-width:0}
+.stock-kpi.featured{background:linear-gradient(145deg,#fff8fa 20%,var(--rose-soft,#fae9ee));border-color:#e6c9d3}
+.stock-kpi.alert{background:#fff5f6;border-color:#e2a8b4}
+.stock-kpi.warn{background:#fffaf2;border-color:#e5cca8}
+.stock-kpi>span{display:block;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted,#665e68)}
+.stock-kpi>strong{display:block;font-size:24px;line-height:1.25;letter-spacing:-.02em;color:var(--ink,#28232b);margin:8px 0 6px}
+.stock-kpi.featured>strong{color:var(--rose-deep,#703046)}
+.stock-kpi.alert>strong{color:#9e2137}
+.stock-kpi>small{display:block;font-size:12.5px;line-height:1.5;color:var(--muted,#665e68)}
+.stock-mode-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 18px}
+.stock-mode-switch{display:inline-flex;background:#f7eff3;border:1px solid #e6d4dc;border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap}
+.stock-mode-btn{border:0;background:transparent;color:var(--muted,#665e68);font:600 13.5px/1.4 'Segoe UI',sans-serif;padding:9px 16px;min-height:40px;border-radius:10px;cursor:pointer}
+.stock-mode-btn.active,.stock-mode-btn[aria-pressed="true"]{background:#fff;color:var(--rose-deep,#703046);box-shadow:0 2px 8px #70304614}
+.stock-mode-btn:focus-visible{outline:3px solid var(--rose,#9b405b);outline-offset:2px}
+.stock-vial-note,.catalog-supplies-note{color:var(--rose-deep,#703046)!important;font-weight:600}
+.stock-expired-alert{color:#a22338!important;font-weight:700}
+.lot-trace-modal .op-actions{margin-bottom:16px}
+@media(max-width:1100px){.stock-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.stock-kpi-grid{grid-template-columns:1fr}.stock-mode-switch{width:100%}.stock-mode-btn{flex:1;text-align:center}}

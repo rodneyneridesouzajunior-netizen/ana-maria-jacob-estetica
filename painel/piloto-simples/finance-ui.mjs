@@ -1,9 +1,10 @@
 import {recycleDeleteButton} from './recycle-ui.mjs';
 import {isConnected} from './runtime-store.mjs';
 import {dateKey,cents,billBalance} from './domain.mjs';
-import {ensureFinance,financeReport,FINANCE_PERIODS,createInstallments,installmentBalance,receivePayment,reversePayment,cancelBill,saveExpense,cancelExpense,payExpense,reverseExpensePayment,expenseBalance,reconcilePayment,financialCSV} from './finance-domain.mjs';
+import {ensureFinance,financeReport,FINANCE_PERIODS,createInstallments,installmentBalance,receivePayment,reversePayment,cancelBill,saveExpense,cancelExpense,payExpense,reverseExpensePayment,expenseBalance,reconcilePayment,getPaymentReceiptMeta,financialCSV} from './finance-domain.mjs';
 import {escapeHTML as e,brl,input,select,featureDialog,downloadFile,readOnlyPreview} from './feature-ui.mjs';
 import {parseMoney,splitInstallments} from './calc-helpers.mjs';
+import {pixReceiptFieldHTML,bindPixReceiptField,savePixReceipt,openPixReceiptViewer} from './pix-receipts.mjs';
 const reais=value=>{const amount=parseMoney(value);if(amount===null)throw Error('Informe o valor em reais, por exemplo 1.250,00.');return amount;};
 const calcBox='<output class="calc-preview" data-calc aria-live="polite"></output>';
 /** Prévia do parcelamento com a mesma regra que grava o plano (createInstallments em um estado descartável). */
@@ -39,13 +40,76 @@ function expenseHistory(s,item){
  return s.financeHistory.filter(h=>h.entityId===item.id||h.expenseId===item.id||payments.has(h.entityId)).map(h=>`<div class="audit-row"><strong>${e(historyLabels[h.action]||h.action)}</strong><small>${e(day(h.date||h.at?.slice(0,10)))} · ${e(h.actor||(isConnected()?'Equipe da clínica':'Operador local'))}</small>${h.reason?`<p>${e(h.reason)}</p>`:''}${h.previous?`<p>Antes: ${e(h.previous.description)} · ${brl(h.previous.amount)} · ${e(day(h.previous.dueDate))}</p>`:''}${h.snapshot?.description?`<p>Depois: ${e(h.snapshot.description)} · ${brl(h.snapshot.amount)} · ${e(day(h.snapshot.dueDate))}</p>`:''}</div>`).join('')||'<p>Registro anterior ao histórico detalhado.</p>';
 }
 
+export function openQuickBillPixDialog({billId,installmentId,getState,mutate,rerender=async()=>{},notify=()=>{}}){
+ const s=getState();ensureFinance(s);
+ const bill=s.bills.find(x=>x.id===billId&&!x.cancelledAt);
+ if(!bill)throw Error('Cobrança indisponível.');
+ const billParts=(s.installments||[]).filter(x=>x.billId===bill.id);
+ const explicitPart=installmentId?billParts.find(x=>x.id===installmentId):null;
+ if(installmentId&&!explicitPart)throw Error('Parcela indisponível.');
+ const openParts=!explicitPart&&billParts.length?billParts.filter(x=>installmentBalance(s,x)>0):[];
+ if(!explicitPart&&billParts.length&&!openParts.length)throw Error('Todas as parcelas desta cobrança já foram quitadas.');
+ const initialPart=explicitPart||openParts[0]||null;
+ const operationId=crypto.randomUUID(),paymentId=crypto.randomUUID();
+ const billPaid=bill.total-billBalance(bill,s.payments);
+ const patientName=(s.patients||[]).find(p=>p.id===bill.patientId)?.name||'';
+ const partInfo=part=>({
+  balance:part?installmentBalance(s,part):billBalance(bill,s.payments),
+  label:part?(part.kind==='entry'?'a entrada':'esta parcela'):'a cobrança',
+ });
+ let activePart=initialPart,{balance,label}=partInfo(activePart);
+ if(balance<=0)throw Error('Esta cobrança ou parcela já está quitada.');
+ const choosePartHtml=openParts.length>1?select('Parcela a receber','installmentId',openParts.map(p=>[p.id,`${p.kind==='entry'?'Entrada':'Parcela '+installmentLabel(s,p)} · venc. ${day(p.dueDate)} · saldo ${brl(installmentBalance(s,p))}`]),initialPart.id):'';
+ const title=explicitPart?(explicitPart.kind==='entry'?'Receber entrada':'Receber parcela '+installmentLabel(s,explicitPart)):'Registrar recebimento';
+ const dialog=featureDialog({
+  title,
+  html:`<p class="small-label">${e(patientName)} · ${e(bill.description||'Cobrança')}<br>Total da cobrança <strong>${brl(bill.total)}</strong> · já recebido ${brl(billPaid)} · saldo ${brl(bill.total-billPaid)}${explicitPart?`<br>${explicitPart.kind==='entry'?'Entrada':'Parcela '+installmentLabel(s,explicitPart)}: ${brl(explicitPart.amount)} · saldo ${brl(balance)}`:''}</p>`
+   +choosePartHtml
+   +input('Valor recebido (R$)','amount',(balance/100).toFixed(2).replace('.',','),'text','inputmode="decimal" required')
+   +fieldDate('Data do recebimento')
+   +select('Forma','method',[['Pix','Pix'],['Dinheiro','Dinheiro'],['Cartão','Cartão']])
+   +`<div data-cash hidden>${input('Valor entregue pela paciente (R$), para calcular o troco','handed','','text','inputmode="decimal" autocomplete="off"')}</div>`
+   +calcBox
+   +pixReceiptFieldHTML()
+   +input('Referência do comprovante ou extrato (opcional)','reference','','text','maxlength="160" placeholder="Preenchida ao anexar PDF do PIX ou informe manualmente"'),
+  onSubmit:async f=>{
+   const chosenPart=explicitPart||(billParts.length?billParts.find(x=>x.id===(f.get('installmentId')||initialPart?.id)):null);
+   const amount=reais(f.get('amount'));
+   const prepared=await pixField.getPrepared();
+   const receiptMeta=prepared?await savePixReceipt({paymentId,prepared}):null;
+   const typedRef=String(f.get('reference')||'').trim();
+   const finalRef=typedRef||(prepared?prepared.suggestedReference:'');
+   await mutate(state=>{
+    receivePayment(state,{id:paymentId,operationId,billId:bill.id,installmentId:chosenPart?.id,amount,date:f.get('date'),method:f.get('method')});
+    if(finalRef||receiptMeta)reconcilePayment(state,{paymentId,reference:finalRef||'Comprovante anexado',...(receiptMeta?{receiptMeta}:{})});
+   });
+   await rerender();
+   notify(receiptMeta?'Recebimento registrado e conferido com comprovante.':finalRef?'Recebimento registrado e conferido.':'Registro financeiro salvo.');
+  }
+ });
+ const form=dialog.querySelector('form'),out=form.querySelector('[data-calc]'),partSelect=form.querySelector('[name="installmentId"]'),amountInput=form.querySelector('[name="amount"]');
+ const pixField=bindPixReceiptField(form,{referenceInputName:'reference',expectedAmountGetter:()=>parseMoney(new FormData(form).get('amount'))});
+ const update=(event)=>{
+  if(event?.target===partSelect&&partSelect){
+   activePart=openParts.find(x=>x.id===partSelect.value)||initialPart;
+   ({balance,label}=partInfo(activePart));
+   if(amountInput)amountInput.value=(balance/100).toFixed(2).replace('.',',');
+  }
+  const f=new FormData(form);
+  form.querySelector('[data-cash]').hidden=f.get('method')!=='Dinheiro';
+  out.innerHTML=receiptPreview({balance,amount:f.get('amount'),method:f.get('method'),handed:f.get('handed'),label});
+ };
+ form.addEventListener('input',update);form.addEventListener('change',update);update();
+ return dialog;
+}
+
 export function renderFinancePage(s,{period=selectedPeriod,today=dateKey(),allRecords=showAllRecords}={}){
  ensureFinance(s);const r=financeReport(s,{period,today});
  const patientMap=new Map((s.patients||[]).map(p=>[p.id,p.name])),billMap=new Map((s.bills||[]).map(b=>[b.id,b])),expenseMap=new Map((s.expenses||[]).map(x=>[x.id,x])),paymentMap=new Map((s.payments||[]).map(p=>[p.id,p])),installmentsByBill=new Map();
  for(const i of s.installments||[]){const bucket=installmentsByBill.get(i.billId);if(bucket)bucket.push(i);else installmentsByBill.set(i.billId,[i]);}
  const patient=id=>patientMap.get(id)||'Paciente indisponível',bill=id=>billMap.get(id),expense=id=>expenseMap.get(id);
- const billRows=s.bills.filter(b=>allRecords||between(b.date,r)).map(b=>{const bal=b.cancelledAt?0:billBalance(b,s.payments),billInstallments=installmentsByBill.get(b.id)||[];return `<tr><td><strong>${e(patient(b.patientId))}</strong><small>${e(b.description)} · ${e(day(b.date))}</small>${b.quoteId?'<span class="badge rose">Vinculada ao orçamento</span>':''}</td><td>${brl(b.total)}</td><td>${b.cancelledAt?'Cancelada':brl(bal)}</td><td>${b.cancelledAt?e(b.cancelReason):`<div class="toolbar">${recycleDeleteButton('bills',b.id)}${button('installments',b.id,'Parcelar')}${billInstallments.length?'':button('receive',b.id,'Receber',bal<=0)}${!b.quoteId?button('cancel',b.id,'Cancelar cobrança'):''}</div>${billInstallments.map(i=>{const ibal=installmentBalance(s,i);return `<div class="installment-row"><span>${installmentLabel(s,i)} · ${e(day(i.dueDate))} · ${brl(i.amount)} · saldo ${brl(ibal)}</span>${button('receive',b.id,i.kind==='entry'?'Receber entrada':'Receber parcela',ibal<=0,`data-installment="${e(i.id)}"`)}</div>`;}).join('')}`}</td></tr>`;}).join('');
- const receipts=[...s.payments.filter(p=>allRecords||between(p.date,r)).map(p=>{const b=bill(p.billId);return {date:p.date,id:p.id,html:`<tr><td><strong>${e(patient(b?.patientId))}</strong><small>${e(b?.description||'Cobrança indisponível')}</small>${e(day(p.date))} · ${e(p.method)}</td><td>${brl(p.amount)}</td><td>${p.reversedAt?'Estornado posteriormente':p.reconciledAt?'Conferido':'A conferir'}${p.reconciliationReference?`<small>${e(p.reconciliationReference)}</small>`:''}</td><td>${recycleDeleteButton('payments',p.id)}${p.reversedAt?'':button('reconcile',p.id,'Conferir')+button('reverse',p.id,'Estornar')}</td></tr>`};}),...s.paymentReversals.filter(p=>allRecords||between(p.date,r)).map(p=>{const original=paymentMap.get(p.paymentId),b=bill(original?.billId);return{date:p.date,id:p.id,html:`<tr class="finance-reversal"><td><strong>Estorno · ${e(patient(b?.patientId))}</strong><small>${e(day(p.date))} · ${e(b?.description)}</small></td><td>${brl(-p.amount)}</td><td>${e(p.reason)}</td><td>Original preservado</td></tr>`};})].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id)).map(x=>x.html).join('');
+ const billRows=s.bills.filter(b=>allRecords||between(b.date,r)).map(b=>{const bal=b.cancelledAt?0:billBalance(b,s.payments),billInstallments=installmentsByBill.get(b.id)||[];return `<tr><td><strong>${e(patient(b.patientId))}</strong><small>${e(b.description)} · ${e(day(b.date))}</small>${b.quoteId?'<span class="badge rose">Vinculada ao orçamento</span>':''}</td><td>${brl(b.total)}</td><td>${b.cancelledAt?'Cancelada':brl(bal)}</td><td>${b.cancelledAt?e(b.cancelReason):`<div class="toolbar">${recycleDeleteButton('bills',b.id)}${button('installments',b.id,'Parcelar')}${billInstallments.length?'':button('receive',b.id,'Receber',bal<=0)}${!b.quoteId?button('cancel',b.id,'Cancelar cobrança'):''}</div>${billInstallments.map(i=>{const ibal=installmentBalance(s,i),overdue=ibal>0&&i.dueDate<today;return `<div class="installment-row${overdue?' is-overdue':''}"><span>${installmentLabel(s,i)} · ${e(day(i.dueDate))}${overdue?' <span class="badge finance-overdue-badge">Vencida</span>':''} · ${brl(i.amount)} · saldo ${brl(ibal)}</span>${button('receive',b.id,i.kind==='entry'?'Receber entrada':'Receber parcela',ibal<=0,`data-installment="${e(i.id)}"`)}</div>`;}).join('')}`}</td></tr>`;}).join('');
+ const receipts=[...s.payments.filter(p=>allRecords||between(p.date,r)).map(p=>{const b=bill(p.billId),receiptMeta=getPaymentReceiptMeta(s,p.id);return {date:p.date,id:p.id,html:`<tr><td><strong>${e(patient(b?.patientId))}</strong><small>${e(b?.description||'Cobrança indisponível')}</small>${e(day(p.date))} · ${e(p.method)}</td><td>${brl(p.amount)}</td><td>${p.reversedAt?'Estornado posteriormente':p.reconciledAt?'Conferido':'A conferir'}${p.reconciliationReference?`<small>${e(p.reconciliationReference)}</small>`:''}${receiptMeta?'<span class="badge pix-receipt-badge">Comprovante anexado</span>':''}</td><td><div class="toolbar">${recycleDeleteButton('payments',p.id)}${receiptMeta?button('view-receipt',p.id,'Ver comprovante'):''}${p.reversedAt?'':button('reconcile',p.id,'Conferir')+button('reverse',p.id,'Estornar')}</div></td></tr>`};}),...s.paymentReversals.filter(p=>allRecords||between(p.date,r)).map(p=>{const original=paymentMap.get(p.paymentId),b=bill(original?.billId);return{date:p.date,id:p.id,html:`<tr class="finance-reversal"><td><strong>Estorno · ${e(patient(b?.patientId))}</strong><small>${e(day(p.date))} · ${e(b?.description)}</small></td><td>${brl(-p.amount)}</td><td>${e(p.reason)}</td><td>Original preservado</td></tr>`};})].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id)).map(x=>x.html).join('');
  const expenseRows=s.expenses.filter(x=>allRecords||between(x.dueDate,r)).map(x=>{const ebal=expenseBalance(s,x);return `<tr><td><strong>${e(x.description)}</strong><small>${e(x.category)} · versão ${x.version||1}</small>${x.cancelledAt?'<span class="badge">Cancelada</span>':''}</td><td>${e(day(x.dueDate))}</td><td>${brl(x.amount)} / ${brl(ebal)}</td><td><div class="toolbar">${x.cancelledAt?'':button('pay-expense',x.id,'Registrar pagamento',ebal<=0)+button('edit-expense',x.id,'Corrigir')+button('cancel-expense',x.id,'Cancelar')}${button('expense-history',x.id,'Histórico')}${recycleDeleteButton('expenses',x.id)}</div></td></tr>`;}).join('');
  const outflows=[...s.expensePayments.filter(p=>allRecords||between(p.date,r)).map(p=>({date:p.date,id:p.id,html:`<tr><td><strong>${e(expense(p.expenseId)?.description||'Despesa indisponível')}</strong><small>${e(day(p.date))}${p.method?' · '+e(p.method):''}</small></td><td>${brl(-p.amount)}</td><td>${p.reversedAt?'Estornado posteriormente':'Pago'}</td><td>${recycleDeleteButton('expensePayments',p.id)}${p.reversedAt?'Original preservado':button('reverse-expense',p.id,'Estornar pagamento')}</td></tr>`})),...s.expensePaymentReversals.filter(p=>allRecords||between(p.date,r)).map(p=>({date:p.date,id:p.id,html:`<tr class="finance-reversal"><td><strong>Estorno · ${e(expense(p.expenseId)?.description)}</strong><small>${e(day(p.date))}</small></td><td>${brl(p.amount)}</td><td>${e(p.reason)}</td><td>Original preservado</td></tr>`}))].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id)).map(x=>x.html).join('');
  return `<div class="finance-page" data-finance-period="${e(period)}" data-finance-today="${e(today)}"><div class="page-heading"><div><h1>Financeiro</h1><p class="subtitle">Cobranças, parcelas, recebimentos e despesas em um só lugar.</p></div><div class="toolbar"><button class="secondary" data-fin="csv">CSV do período</button><button class="secondary" data-fin="print">Relatório / PDF</button><button class="primary" data-action="new-bill">Nova cobrança</button></div></div>
@@ -61,16 +125,50 @@ export function renderFinancePage(s,{period=selectedPeriod,today=dateKey(),allRe
 export function mountFinance(host,{getState,mutate,notify,rerender}){
  host.addEventListener('click',async event=>{
   const b=event.target.closest('[data-fin]');if(!b)return;const action=b.dataset.fin,id=b.dataset.id,s=getState(),page=host.querySelector('[data-finance-period]'),options={period:page?.dataset.financePeriod||selectedPeriod,today:page?.dataset.financeToday||dateKey()};
-  const save=async fn=>{await mutate(fn);await rerender();notify('Registro financeiro salvo.');};
+  const save=async(fn,msg='Registro financeiro salvo.')=>{await mutate(fn);await rerender();notify(msg);};
   try{
    if(action==='period'){if(!FINANCE_PERIODS.some(([key])=>key===b.dataset.period))return;selectedPeriod=b.dataset.period;showAllRecords=false;await rerender();host.ownerDocument?.querySelector(`[data-fin="period"][data-period="${selectedPeriod}"]`)?.focus();return;}
    if(action==='all-records'){showAllRecords=!showAllRecords;await rerender();return;}
    if(action==='csv')return downloadFile(new Blob([financialCSV(s,options)],{type:'text/csv;charset=utf-8'}),(isConnected()?'financeiro-amj-':'financeiro-amj-demonstracao-')+options.period+'.csv');
    if(action==='print'){const r=financeReport(s,options);return readOnlyPreview('Resumo financeiro · '+r.label,`<p>${e(day(r.start))} a ${e(day(r.end))}</p><p>Cobrado: ${brl(r.billed)}</p><p>Recebimentos: ${brl(r.grossReceived)} · estornos: ${brl(r.reversed)} · recebido líquido: ${brl(r.received)}</p><p>A receber, todas as datas: ${brl(r.outstanding)}</p><p>Despesas pagas: ${brl(r.grossPaid)} · estornos de despesas: ${brl(r.reversedExpenses)} · saída líquida: ${brl(r.paid)}</p><p>Movimento líquido de caixa: ${brl(r.cash)}</p><p>Não representa lucro líquido nem conciliação bancária automática. O CSV do mesmo período contém os lançamentos detalhados.</p>`);}
    if(action==='installments'){const bill=s.bills.find(x=>x.id===id);const dialog=featureDialog({title:'Organizar parcelas',html:(bill?`<p class="small-label">${e(s.patients.find(p=>p.id===bill.patientId)?.name||'')} · ${e(bill.description||'Cobrança')} · total <strong>${brl(bill.total)}</strong></p>`:'')+input('Entrada (R$) — opcional','entryAmount','0.00','text','inputmode="decimal"')+input('Data da entrada','entryDueDate','','date')+input('Quantidade de parcelas após a entrada','count',1,'number','min="1" max="36" required')+input('Primeiro vencimento','date',dateKey(),'date','required')+calcBox+'<p class="small-label">O valor de cada parcela é calculado sozinho: a entrada é descontada do total antes de dividir o restante. Salvar o plano não registra pagamentos. Meses curtos usam o último dia disponível. Cobranças já recebidas não podem ser reparceladas.</p>',onSubmit:f=>save(state=>createInstallments(state,{billId:id,count:Number(f.get('count')),firstDueDate:f.get('date'),entryAmount:reais(f.get('entryAmount')||'0'),entryDueDate:f.get('entryDueDate')}))});if(bill){const form=dialog.querySelector('form'),out=form.querySelector('[data-calc]'),update=()=>{const f=new FormData(form);try{out.innerHTML=installmentPreview(s,bill,{entryAmount:f.get('entryAmount'),entryDueDate:f.get('entryDueDate'),count:f.get('count'),firstDueDate:f.get('date')});}catch(error){out.innerHTML=`Total da cobrança <strong>${brl(bill.total)}</strong><span class="calc-warning">${e(error.message)}</span>`;}};form.addEventListener('input',update);form.addEventListener('change',update);update();}return dialog;}
-   if(action==='receive'){const bill=s.bills.find(x=>x.id===id),part=s.installments.find(x=>x.id===b.dataset.installment),operationId=crypto.randomUUID(),paymentId=crypto.randomUUID(),balance=part?installmentBalance(s,part):billBalance(bill,s.payments),billPaid=bill.total-billBalance(bill,s.payments),label=part?(part.kind==='entry'?'a entrada':'esta parcela'):'a cobrança';const dialog=featureDialog({title:part?(part.kind==='entry'?'Receber entrada':'Receber parcela '+installmentLabel(s,part)):'Registrar recebimento',html:`<p class="small-label">${e(s.patients.find(p=>p.id===bill.patientId)?.name||'')} · ${e(bill.description||'Cobrança')}<br>Total da cobrança <strong>${brl(bill.total)}</strong> · já recebido ${brl(billPaid)} · saldo ${brl(bill.total-billPaid)}${part?`<br>${part.kind==='entry'?'Entrada':'Parcela '+installmentLabel(s,part)}: ${brl(part.amount)} · saldo ${brl(balance)}`:''}</p>`+input('Valor recebido (R$)','amount',(balance/100).toFixed(2).replace('.',','),'text','inputmode="decimal" required')+fieldDate('Data do recebimento')+select('Forma','method',[['Pix','Pix'],['Dinheiro','Dinheiro'],['Cartão','Cartão']])+`<div data-cash hidden>${input('Valor entregue pela paciente (R$), para calcular o troco','handed','','text','inputmode="decimal" autocomplete="off"')}</div>`+calcBox,onSubmit:f=>save(state=>receivePayment(state,{id:paymentId,operationId,billId:id,installmentId:part?.id,amount:reais(f.get('amount')),date:f.get('date'),method:f.get('method')}))});{const form=dialog.querySelector('form'),out=form.querySelector('[data-calc]'),update=()=>{const f=new FormData(form);form.querySelector('[data-cash]').hidden=f.get('method')!=='Dinheiro';out.innerHTML=receiptPreview({balance,amount:f.get('amount'),method:f.get('method'),handed:f.get('handed'),label});};form.addEventListener('input',update);form.addEventListener('change',update);update();}return dialog;}
+   if(action==='receive')return openQuickBillPixDialog({billId:id,installmentId:b.dataset.installment,getState,mutate,rerender,notify});
    if(action==='reverse'||action==='cancel')return featureDialog({title:action==='reverse'?'Estornar recebimento':'Cancelar cobrança',html:reasonInput()+(action==='reverse'?fieldDate('Data do estorno'):'')+'<p class="small-label">O lançamento anterior permanece no histórico.</p>',onSubmit:f=>save(state=>action==='reverse'?reversePayment(state,{paymentId:id,reason:f.get('reason'),date:f.get('date')}):cancelBill(state,{billId:id,reason:f.get('reason')}))});
-   if(action==='reconcile')return featureDialog({title:'Conferir recebimento',html:input('Referência do extrato ou comprovante','reference','','text','required maxlength="160"'),onSubmit:f=>save(state=>reconcilePayment(state,{paymentId:id,reference:f.get('reference')}))});
+   if(action==='reconcile'){
+    const payment=s.payments.find(x=>x.id===id&&!x.reversedAt);
+    if(!payment)throw Error('Recebimento indisponível para conferência.');
+    const bill=s.bills.find(x=>x.id===payment.billId),patientName=s.patients.find(p=>p.id===bill?.patientId)?.name||'Paciente',existingMeta=getPaymentReceiptMeta(s,payment.id);
+    const dialog=featureDialog({
+     title:'Conferir recebimento',
+     html:`<p class="small-label"><strong>${e(patientName)}</strong> · ${e(bill?.description||'Cobrança')}<br>${brl(payment.amount)} em ${e(day(payment.date))} (${e(payment.method||'Pix')})${existingMeta?`<br>Comprovante atual: <strong>${e(existingMeta.fileName)}</strong>`:''}</p>`
+      +pixReceiptFieldHTML({label:existingMeta?'Substituir comprovante PIX / pagamento (opcional)':'Anexar comprovante PIX / pagamento (imagem ou PDF)'})
+      +input('Referência do extrato ou comprovante','reference',payment.reconciliationReference||'','text','required maxlength="160"'),
+     onSubmit:async f=>{
+      const prepared=await pixField.getPrepared();
+      const receiptMeta=prepared?await savePixReceipt({paymentId:id,prepared}):existingMeta;
+      const ref=String(f.get('reference')||'').trim()||(prepared?prepared.suggestedReference:'');
+      await save(state=>reconcilePayment(state,{paymentId:id,reference:ref,...(receiptMeta?{receiptMeta}:{})}),prepared?'Recebimento conferido com comprovante anexado.':'Conferência registrada.');
+     }
+    });
+    const pixField=bindPixReceiptField(dialog.querySelector('form'),{referenceInputName:'reference',expectedAmountGetter:()=>payment.amount});
+    return dialog;
+   }
+   if(action==='view-receipt'){
+    const payment=s.payments.find(x=>x.id===id);
+    if(!payment)throw Error('Recebimento não encontrado.');
+    const bill=s.bills.find(x=>x.id===payment.billId),patientName=s.patients.find(p=>p.id===bill?.patientId)?.name||'Paciente',receiptMeta=getPaymentReceiptMeta(s,payment.id);
+    return openPixReceiptViewer({
+     payment,
+     patientName,
+     billDescription:bill?.description||'Cobrança',
+     receiptMeta,
+     notify,
+     onReplaceReceipt:payment.reversedAt?null:async({reference,receiptMeta:nextMeta})=>{
+      await mutate(state=>reconcilePayment(state,{paymentId:payment.id,reference,receiptMeta:nextMeta}));
+      await rerender();
+     },
+    });
+   }
    if(action==='expense'||action==='edit-expense'){
     const old=action==='edit-expense'?s.expenses.find(x=>x.id===id):null;if(action==='edit-expense'&&(!old||old.cancelledAt))throw Error('Despesa indisponível.');
     const expenseId=old?.id||crypto.randomUUID(),operationId=crypto.randomUUID(),expectedVersion=old?(old.version||1):undefined,operationDate=dateKey();

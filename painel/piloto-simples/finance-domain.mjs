@@ -57,7 +57,39 @@ export function cancelExpense(s,{expenseId,reason,date=dateKey(),operationId,exp
  const previous=structuredClone(expense);Object.assign(expense,{cancelledAt:new Date().toISOString(),cancelledDate:date,cancelReason:why,version:(expense.version||1)+1});
  record(s,'cancelamento_despesa',expenseId,why,{date,operationId,fingerprint,previous,snapshot:structuredClone(expense)});return expense;
 }
-export function reconcilePayment(s,{paymentId,reference}){ensureFinance(s);const p=s.payments.find(p=>p.id===paymentId&&live(p));if(!p||!reference?.trim())throw Error('Informe o recebimento e a referência de conferência.');p.reconciledAt=new Date().toISOString();p.reconciliationReference=reference.trim().slice(0,160);record(s,'conciliacao_manual',p.id);}
+const RECEIPT_MIMES=new Set(['image/jpeg','image/png','image/webp','application/pdf']);
+function normalizeReceiptMeta(meta,now){
+ if(meta===undefined||meta===null)return null;
+ if(typeof meta!=='object'||Array.isArray(meta))throw Error('Metadados do comprovante inválidos.');
+ const sha256=String(meta.sha256||'').trim().toLowerCase();
+ if(!/^[a-f0-9]{64}$/.test(sha256))throw Error('Hash SHA-256 do comprovante inválido.');
+ const mimeType=String(meta.mimeType||'').trim().toLowerCase();
+ if(!RECEIPT_MIMES.has(mimeType))throw Error('Formato de comprovante não suportado.');
+ const sizeBytes=meta.sizeBytes;
+ if(!Number.isSafeInteger(sizeBytes)||sizeBytes<=0||sizeBytes>6*1024*1024)throw Error('Tamanho do comprovante inválido (máximo 6 MB).');
+ const id=meta.id!==undefined?String(meta.id).trim():crypto.randomUUID();
+ if(!validId(id))throw Error('Identificador do comprovante inválido.');
+ const fileName=String(meta.fileName||'comprovante').trim().slice(0,140)||'comprovante';
+ const e2eRaw=typeof meta.e2eId==='string'?meta.e2eId.trim().slice(0,64):'';
+ const attachedAt=typeof meta.attachedAt==='string'&&Number.isFinite(Date.parse(meta.attachedAt))?meta.attachedAt:now;
+ return{id,sha256,mimeType,sizeBytes,fileName,e2eId:e2eRaw,attachedAt};
+}
+export function getPaymentReceiptMeta(s,paymentId){
+ if(!s||!Array.isArray(s.financeHistory)||typeof paymentId!=='string'||!paymentId)return null;
+ for(let i=s.financeHistory.length-1;i>=0;i--){
+  const entry=s.financeHistory[i];
+  if(entry?.action==='conciliacao_manual'&&entry.entityId===paymentId&&entry.receipt&&typeof entry.receipt==='object'&&/^[a-f0-9]{64}$/i.test(entry.receipt.sha256||''))return entry.receipt;
+ }
+ return null;
+}
+export function reconcilePayment(s,{paymentId,reference,receiptMeta}){
+ ensureFinance(s);const p=s.payments.find(p=>p.id===paymentId&&live(p));
+ if(!p||!reference?.trim())throw Error('Informe o recebimento e a referência de conferência.');
+ const now=new Date().toISOString(),receipt=normalizeReceiptMeta(receiptMeta,now);
+ p.reconciledAt=now;p.reconciliationReference=reference.trim().slice(0,160);
+ record(s,'conciliacao_manual',p.id,'',receipt?{receipt}:{});
+ return p;
+}
 export const FINANCE_PERIODS=Object.freeze([['today','Hoje'],['week','Semana'],['month','Mês'],['3months','3 Meses'],['6months','6 Meses']].map(Object.freeze));
 /** String YYYY-MM keeps the full-month legacy contract used by home/goals.
  * Presets are calendar-to-date; date-only arithmetic uses local noon, avoiding UTC drift. */

@@ -4,6 +4,7 @@ import {financeReport} from './finance-domain.mjs';
 import {getClinicAlerts} from './clinic-domain.mjs';
 import {renderGoalCard,renderClinicAlerts} from './clinic-ui.mjs';
 import {whatsappAppointmentReminder} from './whatsapp-link.mjs';
+import {renderSmartClinicRadar} from './smart-alerts.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
@@ -83,6 +84,7 @@ export function renderHome(state,now=new Date()){
   const monthLabel=now.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}),topProcedure=Math.max(...data.procedures.map(item=>item.count),1);
   const metrics=[{label:'Recebido líquido · até hoje',value:money(data.receivedMonth),icon:'wallet'},{label:'A receber · total',value:money(data.outstanding),icon:'wallet'},{label:'Na agenda hoje',value:data.todayCount,icon:'calendar'},{label:'Pacientes cadastradas',value:data.patientCount,icon:'people'}];
   const alerts=getClinicAlerts(state,now),alertPanel=alerts.length?`<details class="sp-home-card clinic-section" data-clinic-section="Avisos do início"><summary><span><strong>${alerts.length} aviso(s) interno(s)</strong><small>Retornos e horários próximos. Sem envio de mensagens.</small></span><span aria-hidden="true" class="clinic-disclosure">＋</span></summary><div class="clinic-section-body">${renderClinicAlerts(state,now)}</div></details>`:'';
+  const smartRadar=renderSmartClinicRadar(state,now);
   return `<div class="sp-home sp-home-refined">
     <section class="sp-hero sp-care-intro" aria-labelledby="sp-home-title">
       <div class="sp-hero-heading"><div><p class="sp-hero-date">${icon('calendar')}${esc(now.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))}</p><h1 id="sp-home-title">${greeting}, Ana Maria Jacob.</h1><p>Seu atendimento e sua gestão, no mesmo lugar.</p></div></div>
@@ -100,6 +102,7 @@ export function renderHome(state,now=new Date()){
         <div class="sp-care-links"><a class="secondary" href="#agenda/proximos">Próximos horários</a><a class="secondary" href="#agenda/aguardando">Aguardando confirmação</a></div>
       </section>
     </section>
+    ${smartRadar}
     <div class="sp-overview">
       <section class="sp-hero" aria-label="Indicadores financeiros">
         ${mobileDaySummary(data)}
