@@ -13,7 +13,11 @@ if ('serviceWorker' in navigator) {
     regs.forEach(function (r) { if (/\/painel\/$/.test(r.scope)) r.unregister(); });
   }).catch(function () {});
 }
-location.replace('/app/');
+// Convite ou link de nova senha antigo ainda pode apontar para cá: os dados de
+// acesso seguem para o aplicativo; atalhos antigos do painel são descartados.
+var acesso = /(^|[#&])(access_token|error)=/.test(location.hash) ? location.hash : '';
+var consulta = /[?&](token_hash|error)=/.test(location.search) ? location.search : '';
+location.replace('/app/' + consulta + acesso);
 </script>
 </head>
 <body>

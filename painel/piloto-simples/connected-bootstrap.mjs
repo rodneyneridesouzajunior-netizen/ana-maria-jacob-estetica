@@ -8,6 +8,8 @@ import {activeWorkspace} from './recycle-bin.mjs';
 import {configureRuntimeStore} from './runtime-store.mjs';
 import {createClinicalBridgeService} from './clinical-bridge-service.mjs';
 import {configureClinicalBridge,clearClinicalBridge,getClinicalBridge} from './clinical-bridge-runtime.mjs';
+import {passwordStepHTML,enrollStepHTML,checkedPassword} from './first-access.mjs';
+import {configureAccount,clearAccount} from './current-account.mjs';
 const shell=document.querySelector('.app'),content=document.getElementById('content');
 const gate=document.createElement('section');gate.className='connected-gate';gate.setAttribute('aria-label','Acesso ao aplicativo da clínica');
 document.body.prepend(gate);shell.hidden=true;
@@ -15,7 +17,7 @@ const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 let auth,bridge,store,started=false,busy=false;
 const message=text=>{const el=gate.querySelector('[data-login-status]');if(el)el.textContent=text;};
 const base=body=>`<div class="connected-card"><img src="assets/logo.png" alt="Ana Maria Jacob — Estética Avançada"><p class="eyebrow">ÁREA PRIVADA</p>${body}<p data-login-status role="status" aria-live="polite"></p><div class="connected-links"><a href="https://anamariajacob.com.br/">Site da clínica</a><span aria-hidden="true">·</span><a href="https://anamariajacob.com.br/app/guia/" target="_blank" rel="noopener noreferrer">Guia do aplicativo</a></div></div>`;
-function invalidate(){clearClinicalBridge();window.dispatchEvent(new Event('amj:connection-invalidated'));shell.hidden=true;gate.hidden=false;gate.innerHTML=base('<h1>Acesso encerrado</h1><p>Os dados privados foram retirados desta tela.</p><button class="primary" data-login-reload>Entrar novamente</button>');}
+function invalidate(){clearAccount();clearClinicalBridge();window.dispatchEvent(new Event('amj:connection-invalidated'));shell.hidden=true;gate.hidden=false;gate.innerHTML=base('<h1>Acesso encerrado</h1><p>Os dados privados foram retirados desta tela.</p><button class="primary" data-login-reload>Entrar novamente</button>');}
 async function ready(){
   if(started){location.reload();return;}
   bridge=createSessionBridge(auth);
@@ -28,15 +30,20 @@ async function ready(){
     if(recovery){recovery.hidden=!state.canReconcilePending;recovery.title=state.reconciliationBlockedReason||'Conferir alterações de outros aparelhos e reaplicar a gravação recusada.';}
   }});
   try{await store.load();}catch(error){store.dispose();bridge.destroy();gate.innerHTML=base('<h1>Conexão ainda não confirmada</h1><p>'+escape(error.message)+'</p><button class="primary" data-login-reload>Conferir conexão novamente</button>');return;}
+  // Quem entrou: só o identificador, o e-mail e a troca da própria senha ficam disponíveis ao aplicativo.
+  try{const access=await bridge.requireReady(),session=await auth.getSession();configureAccount({userId:access.userId,email:session?.user?.email||'',updatePassword:password=>auth.updatePassword(password)});}catch{clearAccount();}
   configureClinicalBridge(createClinicalBridgeService({session:bridge}));
   configureRuntimeStore(store);started=true;gate.hidden=true;shell.hidden=false;
   await import('./app.mjs');
 }
 async function show(){
-  const next=await auth.getNextStep();
+  const next=await auth.getNextStep(),email=next.session?.user?.email||'';
   if(next.step==='ready'){await ready();return;}
-  if(next.step==='challenge')gate.innerHTML=base('<h1>Confirme o autenticador</h1><form data-login="mfa"><label class="field">Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary" type="submit">Confirmar acesso</button><button class="subtle" type="button" data-login-exit>Trocar conta</button></form>');
-  else if(next.step==='enroll'||next.step==='password')gate.innerHTML=base('<h1>Conclua seu acesso</h1><p>Defina sua senha ou configure o aplicativo autenticador da sua conta e tente entrar novamente.</p><button class="primary" data-login-reload>Tentar novamente</button>');
+  // Conta nova: primeiro cria a própria senha, depois liga o autenticador pelo QR code.
+  if(next.step==='password'){gate.innerHTML=base(passwordStepHTML(email));return;}
+  let enrollment=null;
+  if(next.step==='enroll'){enrollment=await auth.beginEnrollment();if(!enrollment.alreadyEnrolled){gate.innerHTML=base(enrollStepHTML(enrollment,email));return;}}
+  if(next.step==='challenge'||enrollment?.alreadyEnrolled)gate.innerHTML=base('<h1>Confirme o autenticador</h1><form data-login="mfa"><label class="field">Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary" type="submit">Confirmar acesso</button><button class="subtle" type="button" data-login-exit>Trocar conta</button></form>');
   else gate.innerHTML=base('<h1>Entrar na clínica</h1><p>Entre com o e-mail e a senha da sua conta individual.</p><form data-login="password" method="post" action="#"><label class="field">E-mail da clínica<input name="email" type="email" autocomplete="username" required value="'+escapeAttr(rememberedEmail())+'"></label><label class="field">Senha<input name="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Entrar com segurança</button></form>');
 }
 
@@ -45,8 +52,8 @@ const EMAIL_KEY='amj.clinica.ultimo-email';
 function rememberedEmail(){try{return localStorage.getItem(EMAIL_KEY)||'';}catch{return '';}}
 function escapeAttr(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);}
 async function rememberLogin(email,password){try{localStorage.setItem(EMAIL_KEY,email);}catch{}try{if(globalThis.PasswordCredential&&navigator.credentials?.store)await navigator.credentials.store(new PasswordCredential({id:email,password,name:'Ana Maria Jacob · Clínica'}));}catch{}}
-gate.addEventListener('submit',async event=>{const form=event.target.closest('[data-login]');if(!form)return;event.preventDefault();if(busy)return;busy=true;const values=new FormData(form);form.inert=true;message('Conferindo o acesso…');try{if(form.dataset.login==='mfa')await auth.verifyChallenge(String(values.get('code')));else{const email=String(values.get('email')),password=String(values.get('password'));await auth.signIn(email,password);await rememberLogin(email,password);}form.reset();await show();}catch(error){const password=form.querySelector('[name="password"]');if(password)password.value='';message(errorMessage(error));}finally{busy=false;form.inert=false;}});
-gate.addEventListener('click',async event=>{if(event.target.closest('[data-login-reload]'))location.reload();if(event.target.closest('[data-login-exit]')&&!busy){await auth.signOut();await show();}});
+gate.addEventListener('submit',async event=>{const form=event.target.closest('[data-login]');if(!form)return;event.preventDefault();if(busy)return;busy=true;const values=new FormData(form),kind=form.dataset.login;let newPassword='';if(kind==='new-password'){try{newPassword=checkedPassword(values.get('password'),values.get('confirmation'));}catch(error){message(error.message);busy=false;return;}}form.inert=true;message(kind==='new-password'?'Salvando a sua senha…':'Conferindo o acesso…');try{if(kind==='mfa')await auth.verifyChallenge(String(values.get('code')));else if(kind==='new-password')await auth.updatePassword(newPassword);else if(kind==='enroll')await auth.verifyEnrollment(String(values.get('code')));else{const email=String(values.get('email')),password=String(values.get('password'));await auth.signIn(email,password);await rememberLogin(email,password);}form.reset();await show();}catch(error){for(const field of form.querySelectorAll('input[type="password"]'))field.value='';message(errorMessage(error));}finally{busy=false;form.inert=false;}});
+gate.addEventListener('click',async event=>{if(event.target.closest('[data-login-reload]'))location.reload();if(event.target.closest('[data-login-exit]')&&!busy){busy=true;try{try{await auth.signOut();}catch{/* o acesso local já foi fechado */}await show();}catch(error){gate.innerHTML=base('<h1>Não foi possível continuar</h1><p>'+escape(errorMessage(error))+'</p><button class="primary" data-login-reload>Tentar novamente</button>');}finally{busy=false;}}});
 // Sai sozinho após 30 minutos sem uso. Nunca sai com gravação pendente ou alteração não salva.
 const IDLE_MS=30*60*1000;let lastActivity=Date.now();
 for(const type of ['pointerdown','keydown','wheel','touchstart','scroll'])addEventListener(type,()=>{lastActivity=Date.now();},{passive:true,capture:true});

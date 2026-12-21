@@ -58,3 +58,24 @@
  .pix-viewer-summary{grid-template-columns:minmax(0,1fr)}
  .pix-pdf-card{flex-direction:column}
 }
+
+/* Equipe: de quem é cada lançamento */
+.finance-who{display:inline-flex;align-items:center;margin:0 6px 4px 0;padding:3px 10px;border-radius:999px;border:1px solid #e2c4ca;background:#faf1f3;color:#572339;font-size:11px;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap}
+.finance-who[data-who=clinica]{border-color:#dccba6;background:#fbf4e4;color:#6e4f19}
+.finance-crossed{display:block;margin-top:4px;color:#8c2839;font-weight:600}
+.finance-team-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:-8px 0 20px}
+.finance-team-bar .small-label{margin-right:6px}
+.finance-team-bar button{min-height:40px;border:1px solid var(--line,#e9e1e5);border-radius:999px;padding:8px 16px;background:#fff;color:var(--ink,#28232b);font:inherit;font-size:14px;cursor:pointer}
+.finance-team-bar button[aria-pressed=true]{background:var(--rose-soft,#fae9ee);border-color:#e2c4ca;color:var(--rose-deep,#703046);font-weight:700}
+.finance-team-bar button:hover{background:var(--rose-soft,#fae9ee)}
+.finance-team-bar button:focus-visible{outline:2px solid var(--rose,#9b405b);outline-offset:2px}
+.finance-scope-note{margin:-6px 0 20px;padding:10px 14px;border-radius:12px;background:#fbf4e4;color:#5c4416;font-size:14px}
+.finance-team{margin-bottom:24px}
+.finance-settlement-box{padding:6px 24px 20px}
+.finance-settlement-box h3{margin:14px 0 8px;font-size:15px}
+.finance-settlement{margin:0 0 10px;padding-left:20px;display:grid;gap:6px;line-height:1.5}
+@media(max-width:600px){.finance-team-bar button{flex:1 1 auto}.finance-settlement-box{padding:6px 16px 16px}}
+.finance-team table{min-width:0}
+.finance-team th{white-space:normal;line-height:1.35;vertical-align:bottom}
+.finance-team td{white-space:nowrap}
+.finance-team td:first-child{white-space:normal}

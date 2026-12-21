@@ -30,6 +30,13 @@ const AUTH_MESSAGES=Object.freeze({
   challenge_failed:'Não foi possível iniciar a confirmação do autenticador. Tente novamente.',
   aal_refresh_failed:'O código foi aceito, mas a sessão não foi atualizada. Entre novamente.',
   aal2_required:'Confirme o autenticador para acessar os dados da clínica.',
+  weak_password:'Crie uma senha com pelo menos 12 caracteres.',
+  same_password:'A nova senha precisa ser diferente da senha atual.',
+  password_update_failed:'Não foi possível salvar a senha. Confira a conexão e tente de novo; se continuar, saia e entre novamente.',
+  invalid_invite:'Este convite ou link de senha é inválido ou já expirou. Peça um novo para a responsável pela clínica.',
+  enrollment_failed:'Não foi possível preparar o autenticador. Tente novamente em instantes.',
+  enrollment_missing:'A configuração do autenticador precisa recomeçar. Saia e entre de novo.',
+  factor_cleanup_failed:'Não foi possível recomeçar a configuração do autenticador. Tente novamente em instantes.',
 });
 // The original auth controller wraps SDK failures with a generic outer code.
 // Inspect only known cause codes/statuses; never display arbitrary messages,

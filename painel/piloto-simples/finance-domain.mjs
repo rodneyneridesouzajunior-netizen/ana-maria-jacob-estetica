@@ -7,6 +7,8 @@ const validId=id=>typeof id==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,179}$/.te
 const record=(s,action,id,reason='',extra={})=>{const value={id:crypto.randomUUID(),at:new Date().toISOString(),actor:'Operador local',action,entityId:id,reason,...extra};s.financeHistory.push(value);return value;};
 const reasonText=value=>{if(typeof value!=='string'||value.trim().length<5||value.trim().length>300)throw Error('Informe um motivo entre 5 e 300 caracteres.');return value.trim();};
 function operation(s,operationId,fingerprint){if(operationId===undefined)return null;if(!validId(operationId))throw Error('Identificador da operação inválido.');const prior=s.financeHistory.find(h=>h.operationId===operationId);if(prior&&prior.fingerprint!==fingerprint)throw Error('Esta operação já foi usada com outros dados.');return prior;}
+// Profissional da equipe é opcional em todo lançamento; quando vem, precisa existir na clínica.
+const teamMember=(s,id,label)=>{if(id===undefined)return;if(!validId(id)||Array.isArray(s.clinic?.professionals)&&!s.clinic.professionals.some(p=>p.id===id))throw Error(label+': escolha uma pessoa da equipe.');};
 const versionCheck=(item,expected)=>{if(expected!==undefined&&expected!==(item.version||1))throw Error('A despesa mudou. Reabra o formulário antes de continuar.');};
 export function installmentBalance(s,item){return item.amount-s.payments.filter(p=>live(p)&&p.installmentId===item.id).reduce((n,p)=>n+p.amount,0);}
 export function createInstallments(s,{billId,count,firstDueDate,entryAmount=0,entryDueDate}){
@@ -20,27 +22,31 @@ export function createInstallments(s,{billId,count,firstDueDate,entryAmount=0,en
  if(offset)plan.unshift({id:crypto.randomUUID(),billId,number:1,count:totalCount,amount:entryAmount,dueDate:entryDueDate,kind:'entry'});
  s.installmentHistory.push(...s.installments.filter(p=>p.billId===billId).map(p=>({...p,archivedAt:new Date().toISOString()})));s.installments=s.installments.filter(p=>p.billId!==billId).concat(plan);record(s,'parcelamento',billId);return plan;
 }
-export function receivePayment(s,p){ensureFinance(s);const bill=s.bills.find(b=>b.id===p.billId&&!b.cancelledAt);if(!bill||!validDate(p.date))throw Error('Cobrança ou data inválida.');if(!validId(p.id)||!validId(p.operationId)||s.payments.some(x=>x.id===p.id))throw Error('Identificador de recebimento inválido ou repetido.');paymentCheck(p,s);const plan=s.installments.filter(i=>i.billId===bill.id);if(plan.length){const item=plan.find(i=>i.id===p.installmentId);if(!item||p.amount>installmentBalance(s,item))throw Error('Selecione a parcela e respeite seu saldo.');}else if(p.installmentId)throw Error('Parcela não pertence ao plano atual da cobrança.');s.payments.push({...p});record(s,'recebimento',p.id);return p;}
+export function receivePayment(s,p){ensureFinance(s);const bill=s.bills.find(b=>b.id===p.billId&&!b.cancelledAt);if(!bill||!validDate(p.date))throw Error('Cobrança ou data inválida.');if(!validId(p.id)||!validId(p.operationId)||s.payments.some(x=>x.id===p.id))throw Error('Identificador de recebimento inválido ou repetido.');paymentCheck(p,s);teamMember(s,p.receivedBy,'Quem recebeu');const plan=s.installments.filter(i=>i.billId===bill.id);if(plan.length){const item=plan.find(i=>i.id===p.installmentId);if(!item||p.amount>installmentBalance(s,item))throw Error('Selecione a parcela e respeite seu saldo.');}else if(p.installmentId)throw Error('Parcela não pertence ao plano atual da cobrança.');s.payments.push({...p});record(s,'recebimento',p.id);return p;}
 export function reversePayment(s,{paymentId,reason,date=dateKey()}){ensureFinance(s);const p=s.payments.find(p=>p.id===paymentId);if(!p||p.reversedAt)throw Error('Recebimento indisponível ou já estornado.');if(!reason?.trim()||reason.trim().length<5||!validDate(date)||date<p.date)throw Error('Informe a data e o motivo do estorno (ao menos 5 caracteres).');p.reversedAt=new Date().toISOString();s.paymentReversals.push({id:crypto.randomUUID(),paymentId,date,amount:p.amount,reason:reason.trim()});record(s,'estorno',paymentId,reason);}
 export function cancelBill(s,{billId,reason}){ensureFinance(s);const b=s.bills.find(b=>b.id===billId);if(!b||b.cancelledAt)throw Error('Cobrança indisponível.');if(!reason?.trim()||reason.trim().length<5)throw Error('Informe o motivo do cancelamento.');if(s.payments.some(p=>p.billId===billId&&live(p)))throw Error('Estorne os recebimentos antes de cancelar a cobrança.');if(b.quoteId)throw Error('Cancele esta cobrança pelo orçamento para preservar o vínculo.');b.cancelledAt=new Date().toISOString();b.cancelReason=reason;record(s,'cancelamento_cobranca',billId,reason);}
 export function saveExpense(s,item,{reason='',operationId,expectedVersion,date=dateKey()}={}){
  ensureFinance(s);if(!validId(item.id)||typeof item.description!=='string'||!item.description.trim()||item.description.length>200||!money(item.amount)||item.amount===0||!validDate(item.dueDate)||!validDate(date)||!['fixa','variavel','tributo','taxa','outro'].includes(item.category))throw Error('Confira descrição, categoria, valor e vencimento.');
- const value={id:item.id,description:item.description.trim(),amount:item.amount,dueDate:item.dueDate,category:item.category},fingerprint=JSON.stringify(['saveExpense',value,reason,expectedVersion??null,date]);
+ // professionalId ausente mantém a dona atual; '' significa despesa da clínica (dividida).
+ const ownerInput=item.professionalId;if(ownerInput!==undefined&&ownerInput!=='')teamMember(s,ownerInput,'De quem é a despesa');
+ const value={id:item.id,description:item.description.trim(),amount:item.amount,dueDate:item.dueDate,category:item.category},fingerprint=JSON.stringify(['saveExpense',value,reason,expectedVersion??null,date,...(ownerInput===undefined?[]:['profissional:'+ownerInput])]);
  const prior=operation(s,operationId,fingerprint);if(prior)return structuredClone(prior.snapshot);
  const old=s.expenses.find(x=>x.id===item.id);if(old?.cancelledAt)throw Error('Despesa cancelada não pode ser corrigida.');
  if(old&&s.expensePayments.some(x=>x.expenseId===old.id&&live(x)))throw Error('Despesa com pagamento ativo não pode ser reescrita. Estorne os pagamentos antes de corrigir.');
  const why=old?reasonText(reason):'';if(old)versionCheck(old,expectedVersion);else if(expectedVersion!==undefined)throw Error('Despesa não encontrada para correção.');
- const previous=old?structuredClone(old):null,now=new Date().toISOString();Object.assign(value,{version:old?(old.version||1)+1:1,createdAt:old?.createdAt||now,updatedAt:now});
- if(old)Object.assign(old,value);else s.expenses.push(value);
+ const owner=ownerInput===undefined?old?.professionalId:ownerInput||undefined;
+ const previous=old?structuredClone(old):null,now=new Date().toISOString();Object.assign(value,{version:old?(old.version||1)+1:1,createdAt:old?.createdAt||now,updatedAt:now},owner?{professionalId:owner}:{});
+ if(old){if(!owner)delete old.professionalId;Object.assign(old,value);}else s.expenses.push(value);
  record(s,old?'correcao_despesa':'despesa',value.id,why,{date,operationId,fingerprint,previous,snapshot:structuredClone(value)});return value;
 }
 export function expenseBalance(s,item){return item.cancelledAt?0:item.amount-(s.expensePayments||[]).filter(x=>x.expenseId===item.id&&live(x)).reduce((n,x)=>n+x.amount,0);}
 export function payExpense(s,p){
  ensureFinance(s);if(!validId(p.id)||!validId(p.operationId)||!validId(p.expenseId)||!money(p.amount)||p.amount<=0||!validDate(p.date)||p.method!==undefined&&!['Pix','Dinheiro','Cartão','Transferência','Outro'].includes(p.method))throw Error('Confira a despesa, data e valor a pagar.');
- const fingerprint=JSON.stringify(['payExpense',p.id,p.expenseId,p.amount,p.date,p.method||'']),prior=operation(s,p.operationId,fingerprint);if(prior)return structuredClone(prior.snapshot);
- const existing=s.expensePayments.find(x=>x.operationId===p.operationId||x.id===p.id);if(existing){if(existing.operationId===p.operationId&&existing.id===p.id&&existing.expenseId===p.expenseId&&existing.amount===p.amount&&existing.date===p.date&&(existing.method||'')===(p.method||''))return structuredClone(existing);throw Error('Este pagamento já foi registrado com outros dados.');}
+ teamMember(s,p.paidBy,'Quem pagou');
+ const fingerprint=JSON.stringify(['payExpense',p.id,p.expenseId,p.amount,p.date,p.method||'',...(p.paidBy?['pago por:'+p.paidBy]:[])]),prior=operation(s,p.operationId,fingerprint);if(prior)return structuredClone(prior.snapshot);
+ const existing=s.expensePayments.find(x=>x.operationId===p.operationId||x.id===p.id);if(existing){if(existing.operationId===p.operationId&&existing.id===p.id&&existing.expenseId===p.expenseId&&existing.amount===p.amount&&existing.date===p.date&&(existing.method||'')===(p.method||'')&&(existing.paidBy||'')===(p.paidBy||''))return structuredClone(existing);throw Error('Este pagamento já foi registrado com outros dados.');}
  const expense=s.expenses.find(x=>x.id===p.expenseId);if(!expense||expense.cancelledAt||p.amount>expenseBalance(s,expense))throw Error('Confira a despesa, data e valor a pagar.');
- const value={id:p.id,operationId:p.operationId,expenseId:p.expenseId,amount:p.amount,date:p.date,...(p.method?{method:p.method}:{})};s.expensePayments.push(value);
+ const value={id:p.id,operationId:p.operationId,expenseId:p.expenseId,amount:p.amount,date:p.date,...(p.method?{method:p.method}:{}),...(p.paidBy?{paidBy:p.paidBy}:{})};s.expensePayments.push(value);
  record(s,'pagamento_despesa',value.id,'',{date:p.date,expenseId:p.expenseId,operationId:p.operationId,fingerprint,snapshot:structuredClone(value)});return value;
 }
 export function reverseExpensePayment(s,{paymentId,reason,date=dateKey(),operationId}){
@@ -106,7 +112,8 @@ export function financeReport(s,options=dateKey().slice(0,7)){
  const grossReceived=sum(receipts,'amount'),reversed=sum(reversals,'amount'),received=grossReceived-reversed,grossPaid=sum(paidEvents,'amount'),reversedExpenses=sum(expenseReversals,'amount'),paid=grossPaid-reversedExpenses;
  return{...range,billed:sum(bills,'total'),grossReceived,reversed,received,variableCost:sum(bills,'cost'),expenses:sum(expenses,'amount'),grossPaid,reversedExpenses,paid,cash:received-paid,outstanding:s.bills.filter(b=>!b.cancelledAt).reduce((n,b)=>n+billBalance(b,s.payments),0),expenseOutstanding:s.expenses.filter(e=>!e.cancelledAt).reduce((n,e)=>n+expenseBalance(s,e),0),overdue:s.installments.filter(i=>i.dueDate<range.today&&s.bills.some(b=>b.id===i.billId&&!b.cancelledAt)).reduce((n,i)=>n+installmentBalance(s,i),0)};
 }
-export function financialCSV(s,options){
+/** `extra` (opcional) acrescenta colunas no fim: {headers:[…],cells:(tipo,registro)=>[…]}. */
+export function financialCSV(s,options,extra){
  // Keep the original first five columns; append context for reconciliation.
  // Only the derived, checked integer-cent amount is emitted as a bare pt-BR
  // number. External text remains quoted and protected from spreadsheet formulas.
@@ -114,13 +121,14 @@ export function financialCSV(s,options){
  const amount=cents=>{if(!Number.isSafeInteger(cents))throw Error('Valor financeiro inválido para exportação.');const n=Math.abs(cents);return `${cents<0?'-':''}${Math.floor(n/100)},${String(n%100).padStart(2,'0')}`;};
  const bills=new Map(s.bills.map(b=>[b.id,b])),payments=new Map(s.payments.map(p=>[p.id,p])),patients=new Map((s.patients||[]).map(p=>[p.id,p])),expenses=new Map((s.expenses||[]).map(e=>[e.id,e]));
  const context=(billId,method='',installmentId='',expenseId='')=>{const bill=bills.get(billId),patient=patients.get(bill?.patientId);return [patient?.name||'',bill?.patientId||'',billId||'',method||'',installmentId||'',expenseId||''];};
- const rows=[['Tipo','Data','Descrição','Valor (R$)','Situação','Paciente','ID paciente','ID cobrança','Forma de pagamento','ID parcela','ID despesa'],
-  ...s.bills.map(b=>['Cobrança',b.date,b.description,b.total,b.cancelledAt?'Cancelada':'Ativa',...context(b.id)]),
-  ...s.payments.map(p=>['Recebimento',p.date,bills.get(p.billId)?.description||'Recebimento sem cobrança localizada',p.amount,p.reversedAt?'Estornado posteriormente':p.reconciledAt?'Conferido':'A conferir',...context(p.billId,p.method,p.installmentId)]),
-  ...(s.paymentReversals||[]).map(p=>{const original=payments.get(p.paymentId);return ['Estorno',p.date,p.reason,-p.amount,'Registrado',...context(original?.billId,original?.method,original?.installmentId)];}),
-  ...(s.expenses||[]).map(e=>['Despesa',e.dueDate,e.description,e.amount,e.cancelledAt?'Cancelada':'Registrada',...context(null,'','',e.id)]),
-  ...(s.expensePayments||[]).map(p=>['Pagamento de despesa',p.date,expenses.get(p.expenseId)?.description||p.expenseId,-p.amount,p.reversedAt?'Estornado posteriormente':'Registrado',...context(null,p.method,'',p.expenseId)]),
-  ...(s.expensePaymentReversals||[]).map(p=>['Estorno de despesa',p.date,p.reason,p.amount,'Registrado',...context(null,s.expensePayments.find(x=>x.id===p.paymentId)?.method,'',p.expenseId)])];
+ const more=(kind,record)=>extra?extra.cells(kind,record):[];
+ const rows=[['Tipo','Data','Descrição','Valor (R$)','Situação','Paciente','ID paciente','ID cobrança','Forma de pagamento','ID parcela','ID despesa',...(extra?.headers||[])],
+  ...s.bills.map(b=>['Cobrança',b.date,b.description,b.total,b.cancelledAt?'Cancelada':'Ativa',...context(b.id),...more('bill',b)]),
+  ...s.payments.map(p=>['Recebimento',p.date,bills.get(p.billId)?.description||'Recebimento sem cobrança localizada',p.amount,p.reversedAt?'Estornado posteriormente':p.reconciledAt?'Conferido':'A conferir',...context(p.billId,p.method,p.installmentId),...more('payment',p)]),
+  ...(s.paymentReversals||[]).map(p=>{const original=payments.get(p.paymentId);return ['Estorno',p.date,p.reason,-p.amount,'Registrado',...context(original?.billId,original?.method,original?.installmentId),...more('payment',original)];}),
+  ...(s.expenses||[]).map(e=>['Despesa',e.dueDate,e.description,e.amount,e.cancelledAt?'Cancelada':'Registrada',...context(null,'','',e.id),...more('expense',e)]),
+  ...(s.expensePayments||[]).map(p=>['Pagamento de despesa',p.date,expenses.get(p.expenseId)?.description||p.expenseId,-p.amount,p.reversedAt?'Estornado posteriormente':'Registrado',...context(null,p.method,'',p.expenseId),...more('expensePayment',p)]),
+  ...(s.expensePaymentReversals||[]).map(p=>{const original=s.expensePayments.find(x=>x.id===p.paymentId);return ['Estorno de despesa',p.date,p.reason,p.amount,'Registrado',...context(null,original?.method,'',p.expenseId),...more('expensePayment',original)];})];
  const range=options===undefined?null:financePeriod(options),filtered=range?rows.filter((r,i)=>i===0||inPeriod(r[1],range)):rows;
  return '\uFEFF'+filtered.map((r,row)=>r.map((v,column)=>row>0&&column===3?amount(v):cell(v)).join(';')).join('\r\n');
 }
