@@ -106,3 +106,13 @@ campos, e isso está coberto por teste com o próprio código do servidor.
 
 Reverter o commit desta entrega. Lançamentos já gravados com os campos novos continuam válidos: a versão
 anterior do aplicativo simplesmente não mostra os nomes.
+
+## Registro — 21/12/2026: publicação e conta da segunda profissional
+
+- Publicado no `main` o commit `a46f15d`. Os arquivos no ar foram comparados com os do commit e a tela de entrada abriu normalmente.
+- A conta da segunda profissional foi criada a pedido e com autorização expressa do responsável, diretamente nas tabelas de login (`auth.users` e `auth.identities`), copiando o formato das contas existentes (que nasceram por convite). O caminho normal continua sendo Supabase › Authentication › Users.
+- A senha provisória foi gerada fora do banco; só o hash (bcrypt, custo 10) foi gravado. Ela deve ser trocada no primeiro acesso, em **Conta e suporte › Minha conta**.
+- A autorização foi gravada em `clinic_members` (papel `owner`, situação `active`).
+- Conferido no serviço de login real: senha errada recusada; senha certa aceita com nível `aal1`; nenhum autenticador cadastrado; `app-workspace` recusa os dados sem autenticador (403); sessão de teste encerrada, sem sessões abertas.
+- Fica com as próprias usuárias, dentro do aplicativo: primeiro acesso com autenticador, cadastro em **Clínica › Equipe** e ligação em **Conta da profissional**.
+- Para desfazer: suspender em `clinic_members` (`status = 'suspended'`) ou apagar a conta em `auth.users`, que remove identidade e autorização em cascata.
