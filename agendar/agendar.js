@@ -69,11 +69,36 @@
       data.get("consentimento_contato") === true,
   });
   const requestSignature = (payload) => JSON.stringify(Object.assign({}, payload, { idempotency_key: null }));
-  const buildWhatsAppUrl = (data, protocol) => {
+  const sanitizeUtm = (value) => clean(value).replace(/[^\p{L}\p{N}_.\-\s/]/gu, "").slice(0, 64);
+  const parseCampaignParams = (rawUrl) => {
+    try {
+      const parsed = new URL(clean(rawUrl) || "https://anamariajacob.com.br/agendar/", "https://anamariajacob.com.br");
+      const params = parsed.searchParams;
+      const interest = clean(params.get("interesse"));
+      const firstVisit = clean(params.get("primeira_visita"));
+      return {
+        interesse: Object.prototype.hasOwnProperty.call(INTEREST_LABELS, interest) ? interest : "",
+        primeira_visita: Object.prototype.hasOwnProperty.call(FIRST_VISIT_LABELS, firstVisit) ? firstVisit : "",
+        utm_source: sanitizeUtm(params.get("utm_source")),
+        utm_medium: sanitizeUtm(params.get("utm_medium")),
+        utm_campaign: sanitizeUtm(params.get("utm_campaign")),
+        utm_content: sanitizeUtm(params.get("utm_content")),
+      };
+    } catch (_) {
+      return { interesse: "", primeira_visita: "", utm_source: "", utm_medium: "", utm_campaign: "", utm_content: "" };
+    }
+  };
+  const formatCampaignOrigin = (campaign) => {
+    if (!campaign) return "";
+    const parts = [campaign.utm_source, campaign.utm_campaign, campaign.utm_content].map(sanitizeUtm).filter(Boolean);
+    return parts.join(" · ");
+  };
+  const buildWhatsAppUrl = (data, protocol, campaign) => {
     const objective = clean(data.get("objetivo"));
     const firstVisit = clean(data.get("primeira_visita"));
     const interest = clean(data.get("interesse"));
     const period = clean(data.get("periodo"));
+    const originTag = formatCampaignOrigin(campaign);
     const lines = [
       "Olá! Enviei uma solicitação pelo site da Ana Maria Jacob Estética.",
       clean(protocol) ? `Código da solicitação: ${clean(protocol)}` : "",
@@ -85,18 +110,21 @@
       `Preferência: ${formatDate(data.get("data_preferida"))} — ${PERIOD_LABELS[period] || period}`,
     ].filter(Boolean);
     if (objective) lines.push(`O que gostaria de conversar: ${objective}`);
+    if (originTag) lines.push(`Campanha: ${originTag}`);
     lines.push("", "Entendi que o horário depende da confirmação da clínica.");
     return `https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(lines.join("\n"))}`;
   };
 
   window.AMJAgendamentoSite = Object.freeze({
-    __test: Object.freeze({ requestPayload, requestSignature, buildWhatsAppUrl, maskPhone, formatDate, phoneDigits }),
+    __test: Object.freeze({ requestPayload, requestSignature, buildWhatsAppUrl, parseCampaignParams, maskPhone, formatDate, phoneDigits }),
   });
 
   const form = document.querySelector("#form-agendamento");
   if (!form) return;
 
   const phone = form.querySelector("#telefone");
+  const firstVisitSelect = form.querySelector("#primeira-visita");
+  const interestSelect = form.querySelector("#interesse");
   const date = form.querySelector("#data-preferida");
   const status = form.querySelector("#form-status");
   const submit = form.querySelector(".booking-submit");
@@ -106,7 +134,15 @@
   const successTitle = document.querySelector("#agendamento-sucesso-titulo");
   const protocolNode = document.querySelector("#agendamento-protocolo");
   const whatsapp = document.querySelector("#agendamento-whatsapp");
+  const campaign = parseCampaignParams(document.URL || document.baseURI || "");
   const state = { submitting: false, lastSignature: "" };
+
+  if (interestSelect && !interestSelect.value && campaign.interesse) {
+    interestSelect.value = campaign.interesse;
+  }
+  if (firstVisitSelect && !firstVisitSelect.value && campaign.primeira_visita) {
+    firstVisitSelect.value = campaign.primeira_visita;
+  }
 
   idempotency.value = uuid();
   startedAt.value = new Date().toISOString();
@@ -216,7 +252,7 @@
     try {
       const result = await submitRequest(payload);
       const protocol = clean(result.codigo_solicitacao || result.codigo || result.protocolo);
-      whatsapp.href = buildWhatsAppUrl(data, protocol);
+      whatsapp.href = buildWhatsAppUrl(data, protocol, campaign);
       if (protocol) {
         protocolNode.hidden = false;
         protocolNode.textContent = `Código da solicitação: ${protocol}`;

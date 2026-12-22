@@ -30,6 +30,7 @@ export function validatePatientRecord(patient,{today=dateKey()}={}){
  if(postalCode&&!/^(?:\d{8}|\d{5}-\d{3})$/.test(postalCode))throw Error('CEP inválido. Informe oito dígitos ou deixe em branco.');
  if(state&&!BRAZIL_STATES.includes(state))throw Error('Selecione uma UF válida.');
  if(!PATIENT_COLORS.includes(color))throw Error('Selecione uma cor válida.');
+ if(patient.professionalId!==undefined&&patient.professionalId!==''&&!id(patient.professionalId))throw Error('Profissional responsável inválida.');
  if(patient.version!==undefined&&(!Number.isSafeInteger(patient.version)||patient.version<1))throw Error('Versão de cadastro inválida.');
  for(const key of ['createdAt','updatedAt'])if(patient[key]!==undefined&&!timestamp(patient[key]))throw Error('Data de cadastro inválida.');
  if(patient.createdAt&&patient.updatedAt&&Date.parse(patient.updatedAt)<Date.parse(patient.createdAt))throw Error('Datas de cadastro inconsistentes.');
@@ -43,6 +44,7 @@ export function savePatient(s,item,{expectedVersion,operationId,now=new Date().t
  const old=s.patients.find(p=>p.id===item.id),value={...old,...item};
  for(const field of Object.keys(fields))value[field]=String(value[field]??'').trim();
  if(!validCPF(value.cpf))throw Error('CPF inválido.');value.email=value.email.toLowerCase();value.cpf=digits(value.cpf);value.postalCode=value.postalCode.replace('-','');value.state=value.state.toUpperCase();value.color=value.color||'auto';
+ if(item.professionalId!==undefined){const pid=String(item.professionalId||'').trim();if(pid)value.professionalId=pid;else delete value.professionalId;}
  const wantedVersion=expectedVersion??item.version;
  const payload=JSON.stringify([item.id,wantedVersion??null,Object.fromEntries(Object.keys(fields).map(key=>[key,value[key]]))]);
  if(operationId!==undefined){if(!id(operationId))throw Error('Operação de cadastro inválida.');const previous=(s.patientHistory||[]).find(h=>h.operationId===operationId);if(previous){if(previous.fingerprint!==payload||previous.patientId!==item.id)throw Error('Esta operação já foi usada com outros dados.');const current=s.patients.find(p=>p.id===item.id);if(!current)throw Error('Cadastro salvo não encontrado.');return structuredClone(current);}}
@@ -61,15 +63,25 @@ export function validatePatientHistory(state,{today=dateKey()}={}){
 
 export function patientMatches(patient,query){const text=normalize(query),numeric=digits(query);return [patient.name,patient.email,patient.phone,patient.cpf,patient.city,patient.neighborhood,patient.address,patient.postalCode].some(value=>normalize(value).includes(text))||numeric.length>=3&&/^[\d\s()+.\-]+$/.test(String(query).trim())&&[patient.phone,patient.cpf,patient.postalCode].some(value=>digits(value).includes(numeric));}
 
-/** Explicit local rule, not an assertion about SkinPRO's unpublished calculation. */
-export function patientActivity(state,patientId,{today=dateKey()}={}){
- if(!civil(today))throw Error('Referência de data inválida.');
- const visits=(state.visits||[]).filter(v=>v.patientId===patientId),completed=visits.filter(v=>v.status==='concluido'&&civil(v.date)&&v.date<=today).sort((a,b)=>b.date.localeCompare(a.date)),lastCompletedDate=completed[0]?.date||null;
- const pendingReturns=(state.expectedReturns||[]).filter(r=>r.patientId===patientId&&r.status==='previsto'&&civil(r.date)&&visits.some(v=>v.id===(r.sourceVisitId||r.visitId))).sort((a,b)=>a.date.localeCompare(b.date));
+function computeActivity(visits,returns,today){
+ const completed=visits.filter(v=>v.status==='concluido'&&civil(v.date)&&v.date<=today).sort((a,b)=>b.date.localeCompare(a.date)),lastCompletedDate=completed[0]?.date||null;
+ const visitIds=new Set(visits.map(v=>v.id));
+ const pendingReturns=returns.filter(r=>r.status==='previsto'&&civil(r.date)&&visitIds.has(r.sourceVisitId||r.visitId)).sort((a,b)=>a.date.localeCompare(b.date));
  const daysSinceLastCompleted=lastCompletedDate?Math.round((Date.parse(today+'T12:00:00Z')-Date.parse(lastCompletedDate+'T12:00:00Z'))/86400000):null;
  return{visitsCount:visits.length,lastCompletedDate,daysSinceLastCompleted,over90:daysSinceLastCompleted!==null&&daysSinceLastCompleted>90,pendingReturns,nextReturn:pendingReturns[0]||null};
 }
+/** Explicit local rule, not an assertion about SkinPRO's unpublished calculation. */
+export function patientActivity(state,patientId,{today=dateKey()}={}){
+ if(!civil(today))throw Error('Referência de data inválida.');
+ const visits=(state.visits||[]).filter(v=>v.patientId===patientId);
+ const returns=(state.expectedReturns||[]).filter(r=>r.patientId===patientId);
+ return computeActivity(visits,returns,today);
+}
 export function selectPatients(state,{query='',filter='all',color='all',today=dateKey()}={}){
  if(!PATIENT_FILTERS.includes(filter)||color!=='all'&&!PATIENT_COLORS.includes(color))throw Error('Filtro de pacientes inválido.');
- return(state.patients||[]).map(patient=>({patient,activity:patientActivity(state,patient.id,{today})})).filter(({patient,activity})=>patientMatches(patient,query)&&(color==='all'||patientColor(patient)===color)&&(filter==='all'||filter==='returns'&&activity.pendingReturns.length>0||filter==='over90'&&activity.over90)).sort((a,b)=>(b.patient.updatedAt||b.patient.createdAt||'').localeCompare(a.patient.updatedAt||a.patient.createdAt||'')||a.patient.name.localeCompare(b.patient.name,'pt-BR'));
+ if(!civil(today))throw Error('Referência de data inválida.');
+ const visitsByPatient=new Map(),returnsByPatient=new Map();
+ for(const v of state.visits||[]){const bucket=visitsByPatient.get(v.patientId);if(bucket)bucket.push(v);else visitsByPatient.set(v.patientId,[v]);}
+ for(const r of state.expectedReturns||[]){const bucket=returnsByPatient.get(r.patientId);if(bucket)bucket.push(r);else returnsByPatient.set(r.patientId,[r]);}
+ return(state.patients||[]).map(patient=>({patient,activity:computeActivity(visitsByPatient.get(patient.id)||[],returnsByPatient.get(patient.id)||[],today)})).filter(({patient,activity})=>patientMatches(patient,query)&&(color==='all'||patientColor(patient)===color)&&(filter==='all'||filter==='returns'&&activity.pendingReturns.length>0||filter==='over90'&&activity.over90)).sort((a,b)=>(b.patient.updatedAt||b.patient.createdAt||'').localeCompare(a.patient.updatedAt||a.patient.createdAt||'')||a.patient.name.localeCompare(b.patient.name,'pt-BR'));
 }

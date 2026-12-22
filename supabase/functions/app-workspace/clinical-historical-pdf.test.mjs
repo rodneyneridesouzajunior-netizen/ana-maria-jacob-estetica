@@ -45,9 +45,12 @@ test('historical PDF: real client/handler/repository opens exact legacy object w
 });
 
 test('historical PDF: changed metadata, other source and unauthorized session never read or sign a file',async t=>{
- for(const options of [{source:{source_fingerprint:'b'.repeat(64)}},{missing:true},{actor:{aal:'aal1'}},{actor:{role:'professional'}}]){
+ for(const options of [{source:{source_fingerprint:'b'.repeat(64)}},{missing:true},{actor:{aal:'aal1'}},{actor:{role:'viewer'}}]){
   const f=fixture(t,options);await assert.rejects(f.open());assert.equal(f.calls.some(c=>c.path.startsWith('/storage/')),false);
  }
+ const sharedProf=fixture(t,{actor:{role:'professional'}});
+ const opened=await sharedProf.open();
+ assert.equal(opened.pdf.integrity,'historical_file_only');
 });
 
 test('historical PDF: only exact root PDF from legacy anamnese is permitted; no modern-read downgrade',async t=>{

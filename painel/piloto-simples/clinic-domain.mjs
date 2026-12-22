@@ -34,6 +34,20 @@ export const ensureClinic=normalizeClinicState;
 export function clinicConfig(state){return normalizeClinicState({clinic:clone(state.clinic||{}),expectedReturns:[]}).clinic;}
 export function effectiveProfessional(item){return item.professionalId||DEFAULT_PROFESSIONAL_ID;}
 export function attendingProfessionals(state){return clinicConfig(state).professionals.filter(p=>p.active&&p.canAttend!==false&&p.role!=='secretaria');}
+export function professionalBrand(state,id){
+  const c=clinicConfig(state),p=c.professionals.find(x=>x.id===(id||DEFAULT_PROFESSIONAL_ID))||c.professionals[0];
+  const isAna=!p||p.id===DEFAULT_PROFESSIONAL_ID||/ana maria jacob/i.test(p.name||'');
+  return {
+    id:p?.id||DEFAULT_PROFESSIONAL_ID,
+    name:p?.name||'Ana Maria Jacob',
+    brandName:String(p?.brandName||(isAna?'Ana Maria Jacob · Estética Avançada':p?.name||'Clínica de Estética')).trim(),
+    councilCredential:String(p?.councilCredential||(isAna?'Farmacêutica · CRF/MG 40880':'')).trim(),
+    taxId:String(p?.taxId||'').trim(),
+    logoUrl:String(p?.logoUrl||(isAna?'https://anamariajacob.com.br/assets/identidade-visual-transparente-v1.png':'')).trim(),
+    whatsapp:String(p?.whatsapp||(isAna?'5531995844803':'')).trim(),
+    instagram:String(p?.instagram||(isAna?'@anamariajacob':'')).trim(),
+  };
+}
 export function professionalName(state,id){return clinicConfig(state).professionals.find(p=>p.id===(id||DEFAULT_PROFESSIONAL_ID))?.name||'Profissional indisponível';}
 
 export function parseBreaks(text){
@@ -62,12 +76,19 @@ export function saveClinicSettings(state,{name,weekly}){
   const checked={name:requiredText(name,'Nome da clínica'),weekly:validateWeekly(weekly)};
   ensureClinic(state);Object.assign(state.clinic,checked,{hoursConfirmed:true});return state.clinic;
 }
+const optText=(value,max=180)=>{const s=String(value??'').trim();if(s.length>max)throw Error(`Texto excede ${max} caracteres.`);return s;};
 export function saveProfessional(state,input){
   const name=requiredText(input.name,'Nome'),role=input.role;
   if(!Object.hasOwn(CLINIC_ROLES,role))throw Error('Papel da equipe inválido.');
   ensureClinic(state);const old=input.id?state.clinic.professionals.find(p=>p.id===input.id):null;
   if(input.id&&!old)throw Error('Integrante indisponível. Reabra a página.');
-  const person={...old,id:old?.id||uid(),name,role,active:input.active===true,canAttend:role!=='secretaria'};
+  const brandFields={};
+  for(const [k,max] of [['brandName',140],['councilCredential',80],['taxId',32],['logoUrl',400],['whatsapp',30],['instagram',60]]){
+    const val=input[k]!==undefined?optText(input[k],max):(old?.[k]||'');
+    if(val)brandFields[k]=val;
+  }
+  const person={...old,id:old?.id||uid(),name,role,active:input.active===true,canAttend:role!=='secretaria',...brandFields};
+  for(const k of ['brandName','councilCredential','taxId','logoUrl','whatsapp','instagram'])if(input[k]!==undefined&&!optText(input[k],400))delete person[k];
   if(old)state.clinic.professionals=state.clinic.professionals.map(p=>p.id===old.id?person:p);else state.clinic.professionals.push(person);
   return person;
 }

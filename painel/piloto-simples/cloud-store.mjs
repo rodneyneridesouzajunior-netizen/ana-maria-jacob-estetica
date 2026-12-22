@@ -19,7 +19,7 @@ const authError=error=>error?.code?.startsWith('session_')||['mfa_required','log
 // Mutation retries retain both operation IDs and exact immutable photo bytes.
 export function createCloudStore({session,fetchImpl=globalThis.fetch,timeoutMs=25000,onStatus=()=>{},onInvalidated=()=>{},uuid=()=>crypto.randomUUID()}={}) {
   if(!session?.requireReady||!session?.assertCurrent)throw Error('Sessão autenticada obrigatória.');
-  let current=null,clinicId=null,pending=null,busy=false,closed=false,locked=false,generation=0;
+  let current=null,clinicId=null,actorContext=null,pending=null,busy=false,closed=false,locked=false,generation=0;
   const controllers=new Set();
   const reconciliationInfo=()=>{
     if(!pending?.rejected||pending.confirmedRevisionConflict!==true)return {canReconcilePending:false,reconciliationBlockedReason:null};
@@ -34,8 +34,9 @@ export function createCloudStore({session,fetchImpl=globalThis.fetch,timeoutMs=2
   const check=turn=>{assertOpen();if(turn!==generation)throw fail('session_changed','O acesso mudou. A resposta foi descartada.');};
   async function authCurrent(auth,turn){await session.assertCurrent(auth);check(turn);}
   function envelope(data,{write=false}={}){
-    if(!plain(data)||data.ok!==true||data.auth_method!=='supabase_auth'||data.role!=='owner'||!uuidValue(data.clinic_id))throw fail('invalid_response','O servidor não confirmou uma resposta autenticada compatível.',{uncertain:write});
+    if(!plain(data)||data.ok!==true||data.auth_method!=='supabase_auth'||!['owner','professional'].includes(data.role)||!uuidValue(data.clinic_id))throw fail('invalid_response','O servidor não confirmou uma resposta autenticada compatível.',{uncertain:write});
     if(clinicId&&clinicId!==data.clinic_id){invalidate('clinic_changed');throw fail('clinic_changed','A clínica mudou. Entre novamente.');}
+    actorContext={role:data.role,actorId:data.actor_id||null,actorName:data.actor_name||null,isSystemAdmin:data.is_system_admin===true||data.actor_id==='c069aff2-9b81-408d-8dfe-3411f9c9419b'};
     return data;
   }
   async function request(payload,{write=false,multipart=false}={}) {
@@ -243,7 +244,7 @@ export function createCloudStore({session,fetchImpl=globalThis.fetch,timeoutMs=2
       check(turn);return {state:value,photos,scope:'clinica-servidor',clinicId:snapshotClinic};
     }finally{busy=false;}
   }
-  return {load,commit,getPhoto,readSnapshot,getClinicId:()=>{assertOpen();return clinicId;},resolvePending,refreshAfterConflict,reconcilePending,getReconciliationInfo:()=>({...reconciliationInfo()}),isBusy:()=>busy,hasPending:()=>!!pending,hasConflict:()=>!!pending?.rejected,
+  return {load,commit,getPhoto,readSnapshot,getClinicId:()=>{assertOpen();return clinicId;},getActor:()=>actorContext?{...actorContext}:null,resolvePending,refreshAfterConflict,reconcilePending,getReconciliationInfo:()=>({...reconciliationInfo()}),isBusy:()=>busy,hasPending:()=>!!pending,hasConflict:()=>!!pending?.rejected,
     restoreSnapshot:async()=>{throw fail('restore_unavailable','Restauração no servidor exige conferência do histórico e ainda não está disponível nesta versão.');},
     dispose(){closed=true;unsubscribe?.();invalidate('closed');}};
 }

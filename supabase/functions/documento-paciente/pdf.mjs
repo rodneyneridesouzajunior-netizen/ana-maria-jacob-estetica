@@ -32,17 +32,37 @@ export function createPDFRenderer({PDFDocument,rgb,fontkit,fetchImpl=fetch,asset
  async function load(){if(assets)return assets;if(!loaded)loaded=Promise.all(Object.entries(PDF_ASSETS).map(async([key,spec])=>{const r=await fetchImpl(spec.url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('asset');const b=new Uint8Array(await r.arrayBuffer());if(b.length>4000000||await digest(b)!==spec.hash)throw Error('asset integrity');return[key,b];})).then(Object.fromEntries).catch(e=>{loaded=null;throw e;});return loaded;}
  const render=async(issue,packet)=>{
   const a=await load(),doc=await PDFDocument.create();doc.registerFontkit(fontkit);
-  const font=await doc.embedFont(a.font,{subset:true}),logo=await doc.embedPng(a.logo),chars=new Set(font.getCharacterSet()),stamp=new Date(issue.signed_at);
-  doc.setTitle(issue.title);doc.setAuthor('Ana Maria Jacob');doc.setCreator('Ana Maria Jacob - documentos');doc.setProducer('Ana Maria Jacob');doc.setCreationDate(stamp);doc.setModificationDate(stamp);
+  const brand=issue.confirmation?.professional_brand||null;
+  const authorName=brand?.brandName||brand?.name||'Ana Maria Jacob';
+  const useCustomTextHeader=Boolean(brand&&brand.id!=='amj-principal'&&(!brand.logoUrl||brand.logoUrl!==PDF_ASSETS.logo.url));
+  const font=await doc.embedFont(a.font,{subset:true}),logo=useCustomTextHeader?null:await doc.embedPng(a.logo),chars=new Set(font.getCharacterSet()),stamp=new Date(issue.signed_at);
+  doc.setTitle(issue.title);doc.setAuthor(authorName);doc.setCreator(authorName+' - documentos');doc.setProducer(authorName);doc.setCreationDate(stamp);doc.setModificationDate(stamp);
   let page,y;const width=595.28,height=841.89,left=46,right=549.28;
-  const addPage=()=>{if(doc.getPageCount()>=150)reject('custom_pdf_limit','O documento ultrapassou o limite de páginas.');page=doc.addPage([width,height]);const s=Math.min(144/logo.width,64/logo.height);page.drawImage(logo,{x:left,y:height-90,width:logo.width*s,height:logo.height*s});y=height-108;};addPage();
+  const sanitizeForFont=str=>[...String(str??'')].filter(c=>c==='\n'||chars.has(c.codePointAt(0))).join('');
+  const addPage=()=>{
+   if(doc.getPageCount()>=150)reject('custom_pdf_limit','O documento ultrapassou o limite de páginas.');
+   page=doc.addPage([width,height]);
+   if(logo){
+    const s=Math.min(144/logo.width,64/logo.height);
+    page.drawImage(logo,{x:left,y:height-90,width:logo.width*s,height:logo.height*s});
+   }else if(brand){
+    page.drawText(sanitizeForFont(brand.brandName||brand.name),{x:left,y:height-52,size:14,font,color:rgb(.48,.34,.12)});
+    const sub=[brand.councilCredential,brand.taxId?'CPF/CNPJ: '+brand.taxId:''].filter(Boolean).join('  |  ');
+    if(sub)page.drawText(sanitizeForFont(sub),{x:left,y:height-68,size:8.5,font,color:rgb(.35,.32,.34)});
+    page.drawLine({start:{x:left,y:height-78},end:{x:right,y:height-78},thickness:0.7,color:rgb(.78,.68,.52)});
+   }
+   y=height-108;
+  };addPage();
   function text(value,{size=9.5,gap=5,color=rgb(.16,.14,.15)}={}){
    value=String(value??'').replace(/\r\n?/g,'\n').replace(/\t/g,'    ');
    if([...value].some(c=>c!=='\n'&&!chars.has(c.codePointAt(0))))reject('custom_pdf_character','O texto contém um caractere sem representação no PDF. Revise o modelo antes de emitir.');
    const wrap=usesWordWrap(issue)?wrapPDFLines:legacyPDFLines;
    for(const line of wrap(value,line=>font.widthOfTextAtSize(line,size),right-left)){if(y<56)addPage();page.drawText(line||' ',{x:left,y,size,font,color});y-=size*1.5;}y-=gap;
   }
-  text(issue.title,{size:17,gap:12});text(`Paciente: ${issue.identity.name}\nVersão do modelo: ${issue.template_version}\nEmissão: ${issue.id}\nManifestação recebida em: ${stamp.toISOString()}`);
+  const rawCpf=String(issue.identity?.cpf||'').replace(/\D/g,'');
+  const formattedCpf=/^\d{11}$/.test(rawCpf)?`${rawCpf.slice(0,3)}.${rawCpf.slice(3,6)}.${rawCpf.slice(6,9)}-${rawCpf.slice(9)}`:'';
+  const profLine=brand?`Profissional responsavel: ${sanitizeForFont([brand.name,brand.councilCredential,brand.taxId?'CPF/CNPJ '+brand.taxId:''].filter(Boolean).join(' - '))}\n`:'';
+  text(issue.title,{size:17,gap:12});text(`Paciente: ${issue.identity.name}${formattedCpf?' (CPF: '+formattedCpf+')':''}\n${profLine}Versão do modelo: ${issue.template_version}\nEmissão: ${issue.id}\nManifestação recebida em: ${stamp.toISOString()}`);
   text(issue.snapshot.body);for(const b of issue.snapshot.blocks||[]){text(b.title,{size:12});text(b.body);}
   const answers=packet.submission.answers;
   if(visibleQuestions(issue.snapshot,answers).length)text('Respostas registradas',{size:12});
@@ -53,7 +73,11 @@ export function createPDFRenderer({PDFDocument,rgb,fontkit,fetchImpl=fetch,asset
   text('Assinante: '+packet.submission.signer_name);
   if(y<180)addPage();const sy=y-105,sw=340,sh=95;
   for(const stroke of packet.submission.signature_strokes)for(let i=1;i<stroke.length;i++)page.drawLine({start:{x:left+stroke[i-1].x*sw,y:sy+(1-stroke[i-1].y)*sh},end:{x:left+stroke[i].x*sw,y:sy+(1-stroke[i].y)*sh},thickness:1.3,color:rgb(.16,.14,.15)});
-  y=sy-17;text('Assinatura desenhada e confirmada pela pessoa identificada. Recebimento técnico; não substitui revisão profissional.',{size:8});
+  y=sy-17;text('Assinatura eletronica desenhada e confirmada pessoalmente pela assinante identificada (validade juridica nos termos da MP 2.200-2/2001 Art. 10 par. 2 e Lei 14.063/2020).',{size:8});
+  if(packet.forensic_evidence){
+   const fe=packet.forensic_evidence;
+   text(sanitizeForFont(`Evidencia tecnica: IP ${fe.ip_masked||'n/d'}${fe.ip_sha256?' (SHA-256 IP: '+fe.ip_sha256.slice(0,24)+'...)':''} | Dispositivo: ${(fe.user_agent||'n/d').slice(0,72)}`),{size:7.2});
+  }
   text('SHA-256 da versão apresentada: '+issue.snapshot_hash,{size:7.2});
   const pages=doc.getPages();pages.forEach((p,i)=>p.drawText(`${i+1} / ${pages.length}`,{x:width-77,y:28,size:8,font,color:rgb(.35,.32,.34)}));
   return doc.save({useObjectStreams:false});

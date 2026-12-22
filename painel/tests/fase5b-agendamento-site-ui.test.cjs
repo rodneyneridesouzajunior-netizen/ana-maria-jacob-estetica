@@ -55,8 +55,8 @@ assert.match(css, /@media \(max-width: 650px\)/,
 
 const sandbox = {
   window: { crypto: crypto.webcrypto },
-  document: { querySelector: () => null },
-  Uint8Array, Math, Date, Object, String, JSON, encodeURIComponent, console
+  document: { querySelector: () => null, URL: 'https://anamariajacob.com.br/agendar/' },
+  URL, Uint8Array, Math, Date, Object, String, JSON, encodeURIComponent, console
 };
 vm.runInNewContext(js, sandbox, { filename: 'agendar.js' });
 const runtime = sandbox.window.AMJAgendamentoSite.__test;
@@ -90,4 +90,13 @@ assert.match(whatsappText, /Quero conversar sobre linhas de expressão/,
   'objetivo pode permanecer somente na mensagem manual revisada pela pessoa');
 assert.equal(runtime.formatDate('2026-09-05'), '05/09/2026');
 
-console.log('fase5b-agendamento-site-ui.test.cjs: captura, privacidade, idempotência e mobile OK');
+const parsedCampaign = runtime.parseCampaignParams(
+  'https://anamariajacob.com.br/agendar/?interesse=toxina_botulinica&primeira_visita=primeira_avaliacao&utm_source=instagram&utm_campaign=betim_toxina&utm_content=carrossel_1'
+);
+assert.equal(parsedCampaign.interesse, 'toxina_botulinica');
+assert.equal(parsedCampaign.primeira_visita, 'primeira_avaliacao');
+assert.equal(parsedCampaign.utm_source, 'instagram');
+const campaignWaText = decodeURIComponent(runtime.buildWhatsAppUrl(data, 'AMJ-ADS', parsedCampaign).split('?text=')[1]);
+assert.match(campaignWaText, /Campanha: instagram · betim_toxina · carrossel_1/);
+
+console.log('fase5b-agendamento-site-ui.test.cjs: captura, privacidade, idempotência, UTM Ads e mobile OK');

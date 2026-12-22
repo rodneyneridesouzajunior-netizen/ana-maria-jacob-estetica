@@ -58,7 +58,8 @@ export function createClinicalCompletion({repository,authorize,validateTransitio
   let procedures;try{procedures=completionProcedures(visit,procedure);}catch(error){fail('clinical_procedure_versions_conflict',error.message);}
   const blockers=[],profile=configuration.profile,policies=configuration.policies||[configuration.policy].filter(Boolean),policy=policies.find(p=>p.procedure_id===procedure.id&&p.procedure_version===procedure.version),requirements=new Map();
   const person=state.clinic?.professionals?.find(p=>p.id===visit.professionalId);
-  if(!profile||profile.status!=='active'||profile.professional_id!==visit.professionalId||!person||stable(person)!==stable(profile.professional_snapshot))blockers.push({code:'professional_account_required',message:'Vincule a conta pessoal da profissional responsável nas configurações clínicas.'});
+  const coreIdentity=obj=>obj?{id:obj.id,name:obj.name,role:obj.role,active:obj.active,canAttend:obj.canAttend}:null;
+  if(!profile||profile.status!=='active'||profile.professional_id!==visit.professionalId||!person||stable(coreIdentity(person))!==stable(coreIdentity(profile.professional_snapshot)))blockers.push({code:'professional_account_required',message:'Vincule a conta pessoal da profissional responsável nas configurações clínicas.'});
   else if(profile.user_id!==ctx.userId)blockers.push({code:'professional_account_mismatch',message:'A profissional responsável precisa entrar com sua própria conta e autenticador para concluir.'});
   for(const procedure of procedures){
    const selected=policies.find(p=>p.procedure_id===procedure.id&&p.procedure_version===procedure.version),checked=validateClinicalPolicy(selected,procedure,state.documentTemplates||[]);

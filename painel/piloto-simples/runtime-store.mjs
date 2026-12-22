@@ -10,3 +10,4 @@ export const readSnapshot=(...args)=>provider.readSnapshot(...args);
 export const restoreSnapshot=(...args)=>provider.restoreSnapshot(...args);
 
 export const getClinicId=()=>provider.getClinicId?.()||null;
+export const getActorContext=()=>provider.getActor?.()||null;

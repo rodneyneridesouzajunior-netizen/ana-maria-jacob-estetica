@@ -72,7 +72,7 @@ export function createClinicalBridgeService({session,request,fetchImpl=globalThi
       }
       check(turn);await session.assertCurrent(auth);check(turn);
       if(timedOut)throw failure('timeout',write?'O resultado do vínculo não foi confirmado. Confira a gravação.':'A consulta demorou mais que o esperado. Tente atualizar.',{uncertain:write});
-      if(!plain(result)||result.ok===false||result.erro||result.auth_method!=='supabase_auth'||result.role!=='owner'||endpoint==='app-workspace'&&(result.ok!==true||!uuid(result.clinic_id))){
+      if(!plain(result)||result.ok===false||result.erro||result.auth_method!=='supabase_auth'||!['owner','professional'].includes(result.role)||endpoint==='app-workspace'&&(result.ok!==true||!uuid(result.clinic_id))){
         invalidate('unexpected_auth_context');throw failure('unexpected_auth_context','O serviço não confirmou o acesso à clínica. Entre novamente.');
       }
       // The established CRM response does not expose a clinic ID. Its fixed

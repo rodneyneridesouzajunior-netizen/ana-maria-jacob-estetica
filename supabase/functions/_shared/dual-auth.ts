@@ -12,6 +12,7 @@ export interface DualAuthConfig {
   supabaseUrl: string;
   serviceRoleKey: string;
   allowedRoles: readonly ClinicRole[];
+  allowedActionRoles?: readonly ClinicRole[];
   requireAal2?: boolean;
   fetchImpl?: FetchLike;
 }
@@ -547,11 +548,14 @@ export async function requireAdminSessionAction(
   context: DualAuthContext,
   scope: RecentPasswordProofScope,
 ): Promise<AdminSessionAction> {
-  if (context.authMethod !== "supabase_auth" || context.role !== "owner" ||
+  const allowed = new Set<ClinicRole>(
+    config.allowedActionRoles?.length ? config.allowedActionRoles : ["owner"],
+  );
+  if (context.authMethod !== "supabase_auth" || !allowed.has(context.role) ||
       context.aal !== "aal2" || !validUuid(context.userId) ||
       !validUuid(context.clinicId) || !validUuid(context.sessionId)) {
     throw new DualAuthError(403, "owner_mfa_required",
-      "Entre com sua conta administradora e confirme o autenticador.", context);
+      "Entre com sua conta autorizada e confirme o autenticador.", context);
   }
   if (!scope || !validUuid(scope.operationId) || !validUuid(scope.targetId) ||
       typeof scope.action !== "string" || !SAFE_PROOF_ACTION.test(scope.action)) {
@@ -559,7 +563,7 @@ export async function requireAdminSessionAction(
       "A operação confirmada é inválida.", context);
   }
   const current = await authenticateDual(req, {
-    ...config, allowedRoles: ["owner"], requireAal2: true,
+    ...config, allowedRoles: [...allowed], requireAal2: true,
   });
   if (current.userId !== context.userId || current.clinicId !== context.clinicId ||
       current.sessionId !== context.sessionId) {

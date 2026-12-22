@@ -29,6 +29,7 @@ export function validatePatientRecord(patient,{today=dateKey()}={}){
  if(postalCode&&!/^(?:\d{8}|\d{5}-\d{3})$/.test(postalCode))throw Error('CEP inválido. Informe oito dígitos ou deixe em branco.');
  if(state&&!BRAZIL_STATES.includes(state))throw Error('Selecione uma UF válida.');
  if(!PATIENT_COLORS.includes(color))throw Error('Selecione uma cor válida.');
+ if(patient.professionalId!==undefined&&patient.professionalId!==''&&!id(patient.professionalId))throw Error('Profissional responsável inválida.');
  if(patient.version!==undefined&&(!Number.isSafeInteger(patient.version)||patient.version<1))throw Error('Versão de cadastro inválida.');
  for(const key of ['createdAt','updatedAt'])if(patient[key]!==undefined&&!timestamp(patient[key]))throw Error('Data de cadastro inválida.');
  if(patient.createdAt&&patient.updatedAt&&Date.parse(patient.updatedAt)<Date.parse(patient.createdAt))throw Error('Datas de cadastro inconsistentes.');
@@ -42,6 +43,7 @@ export function savePatient(s,item,{expectedVersion,operationId,now=new Date().t
  const old=s.patients.find(p=>p.id===item.id),value={...old,...item};
  for(const field of Object.keys(fields))value[field]=String(value[field]??'').trim();
  if(!validCPF(value.cpf))throw Error('CPF inválido.');value.email=value.email.toLowerCase();value.cpf=digits(value.cpf);value.postalCode=value.postalCode.replace('-','');value.state=value.state.toUpperCase();value.color=value.color||'auto';
+ if(item.professionalId!==undefined){const pid=String(item.professionalId||'').trim();if(pid)value.professionalId=pid;else delete value.professionalId;}
  const wantedVersion=expectedVersion??item.version;
  const payload=JSON.stringify([item.id,wantedVersion??null,Object.fromEntries(Object.keys(fields).map(key=>[key,value[key]]))]);
  if(operationId!==undefined){if(!id(operationId))throw Error('Operação de cadastro inválida.');const previous=(s.patientHistory||[]).find(h=>h.operationId===operationId);if(previous){if(previous.fingerprint!==payload||previous.patientId!==item.id)throw Error('Esta operação já foi usada com outros dados.');const current=s.patients.find(p=>p.id===item.id);if(!current)throw Error('Cadastro salvo não encontrado.');return structuredClone(current);}}

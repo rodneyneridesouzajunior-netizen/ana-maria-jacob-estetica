@@ -4,20 +4,20 @@
   "files": [
     {
       "name": "operations-domain.mjs",
-      "sourceSha256": "4328269aa8bf039bc317c969d89e5b12d0c2b8dbeda439458b80893f4d9c38c0",
-      "generatedSha256": "8354881d9248ddb4480798c65d254e1309046f16f8b4c7fa8b5b2e3906f39d57",
+      "sourceSha256": "e15bc27314bdd665bb01b54d6f12e3492962f6c50963d06f83fe652aa93369cd",
+      "generatedSha256": "eb4f789509953acbb4fadabdd80fabf5b5304dbab5f74dd2530a7923f18b7acf",
       "mode": "exact-copy"
     },
     {
       "name": "clinic-domain.mjs",
-      "sourceSha256": "a9d1059e2f62a612dadb9687033092ff1218e59f704ef13c3bb4d31f4f3aa3d4",
-      "generatedSha256": "983af5da75ba9eaa477d83fe648d63e65d811feef175920a3102bff2fcfe8620",
+      "sourceSha256": "094b549814ff90fd37f875225c5243e353342237ea7eae0c8b852e8e53e6d527",
+      "generatedSha256": "59aa403dbb7a75a3449f65f4b82578e0f5db52eb0ccdc98e0bd87fdb5f64946c",
       "mode": "exact-copy"
     },
     {
       "name": "finance-domain.mjs",
-      "sourceSha256": "a8a95d2ea904233185f67e8b84788af3aa122a4a22247a21ab1e3489d73af6cd",
-      "generatedSha256": "05c27dc245208d69a04ba07f3741895e7ef87cb9f33a4071ff1565e5f01b8554",
+      "sourceSha256": "0b5270827c57885c526878e0a13d42581909b0766f4b51510f68e4f0ec1058fb",
+      "generatedSha256": "cf7ac14c851649a812ba69f5f9d54114a5a7233269f8ca729d3215f717a6a912",
       "mode": "exact-copy"
     },
     {
@@ -40,8 +40,8 @@
     },
     {
       "name": "patients-domain.mjs",
-      "sourceSha256": "0a8aed82e7e18dceebb7e1f054db103cb138ee66830290742e2f3b8469ea6b61",
-      "generatedSha256": "3136d65e0497a9bfae3ccfcb56c979a3bcf4b669689cbc8923b49bb973cb927d",
+      "sourceSha256": "f0a091b62db40cafa3268fd047f83ab55020a409b2bf8bb49527ba1a1cf4e4ee",
+      "generatedSha256": "2cc9eeb7f5c1bcfeb2954a040b42e499b67b6454ec5c5caa89057967ed6e34f5",
       "mode": "exact-copy"
     },
     {
@@ -58,20 +58,20 @@
     },
     {
       "name": "compare.mjs",
-      "sourceSha256": "27b6119ef99a792946469f5416619d4900326d8063585b49f7b0d28b84cd7d21",
+      "sourceSha256": "a65e523797e2e45f3ce1d64b0f3a551f34ccb3f68a8a0732f448034d5623ac36",
       "generatedSha256": "bfce7da2f823912fb5e2c8f74fae70737e6654c67e0730814f4a5619c3259ee1",
       "mode": "pure-prefix"
     },
     {
       "name": "comparison-library.mjs",
-      "sourceSha256": "4b931255248e3bfebd404c9cb438ee00aa8308c7298b61d6e1dd34d231ddd38e",
+      "sourceSha256": "b3aa72658fedc774c7b87770f192008275945a1f832b2519cb4b90a98cf5db1e",
       "generatedSha256": "2632c038344117742d01e72dcb34be121ff962223128fc79252ef4e488a0d67a",
       "mode": "pure-prefix"
     },
     {
       "name": "backup.mjs",
-      "sourceSha256": "c7adc7c1f6f73abe07168bd3090b0851ff0fd89db453a6d98549600686037c43",
-      "generatedSha256": "73a8e203039e84478156ecad1415fb11ba27d20243182942066a0464ed17b0eb",
+      "sourceSha256": "c40a5a542b41b6519ac6aa45f854ed6d4fff597ab0d27859372cd0a61a1d96d2",
+      "generatedSha256": "31de8ce09596693e154517bd6925f6f30f5913c4eac4be04e60c8f23e2cff658",
       "mode": "pure-prefix"
     }
   ]

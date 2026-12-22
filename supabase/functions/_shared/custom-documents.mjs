@@ -18,7 +18,7 @@ export function requireAdultBirthDate(value,now=new Date()){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now)),part=k=>Number(parts.find(p=>p.type===k).value),[year,month,day]=value.split('-').map(Number),age=part('year')-year-(part('month')<month||part('month')===month&&part('day')<day?1:0);
  if(age<18)reject('custom_adult_required','Este fluxo exige paciente com 18 anos ou mais. Para menores, a clínica deve conferir o representante e realizar o atendimento pelo fluxo presencial adequado.');return value;
 }
-export function issueSnapshot(document,patient,visit,{now=new Date()}={}){
+export function issueSnapshot(document,patient,visit,{now=new Date(),professionalBrand=null}={}){
  if(!plain(document)||!identifier(document.id)||!identifier(document.templateId)||!['anamnese','termo','imagem'].includes(document.kind)||document.status!=='rascunho'||document.patientId!==patient?.id||document.visitId!==visit?.id||visit.patientId!==patient.id)reject('custom_binding_invalid','Confira o documento, a paciente e a consulta.');
  if(visit.lockedAt||['concluido','cancelado'].includes(visit.status))reject('custom_visit_locked','A consulta está encerrada. Preserve seus originais.',409);
  if(!Number.isSafeInteger(document.templateVersion)||document.templateVersion!==document.snapshot?.version)reject('custom_snapshot_invalid','A versão do documento não corresponde ao modelo preparado.');
@@ -27,7 +27,16 @@ export function issueSnapshot(document,patient,visit,{now=new Date()}={}){
  // Patient registration permits an empty CPF; document issuance requires it.
  if(name.length<2||name.length>160||!/^\d{11}$/.test(cpf)||!validCPF(cpf))reject('custom_identity_required','Confira nome completo e CPF válido da paciente antes de emitir o documento.');
  const identity={name,cpf,birth_date:requireAdultBirthDate(patient.birthDate,now),phone:String(patient.phone||'')};
- return{document_id:document.id,template_id:document.templateId,template_version:document.templateVersion,kind:document.kind,title:document.snapshot.title,patient_id:patient.id,visit_id:visit.id,identity,snapshot:structuredClone(document.snapshot),confirmation:{version:CONFIRMATION.version,renderer_version:'2026-10-16-v2',text:CONFIRMATION.text,...(document.kind==='anamnese'?{general_data_text:CONFIRMATION.general_data_text}:{})}};
+ const cleanBrand=plain(professionalBrand)?{
+  id:String(professionalBrand.id||'amj-principal').slice(0,120),
+  name:String(professionalBrand.name||'Ana Maria Jacob').slice(0,120),
+  brandName:String(professionalBrand.brandName||professionalBrand.name||'Ana Maria Jacob').slice(0,140),
+  councilCredential:String(professionalBrand.councilCredential||'').slice(0,80),
+  taxId:String(professionalBrand.taxId||'').slice(0,32),
+  logoUrl:String(professionalBrand.logoUrl||'').slice(0,400),
+  whatsapp:String(professionalBrand.whatsapp||'').slice(0,30),
+ }:null;
+ return{document_id:document.id,template_id:document.templateId,template_version:document.templateVersion,kind:document.kind,title:document.snapshot.title,patient_id:patient.id,visit_id:visit.id,identity,snapshot:structuredClone(document.snapshot),confirmation:{version:CONFIRMATION.version,renderer_version:'2026-10-16-v2',text:CONFIRMATION.text,...(document.kind==='anamnese'?{general_data_text:CONFIRMATION.general_data_text}:{}),...(cleanBrand?{professional_brand:cleanBrand}:{})}};
 }
 export async function capability(issue,secret){
  if(!secret||!uuid(issue.id)||!uuid(issue.clinic_id)||!uuid(issue.token_nonce))reject('custom_configuration_unavailable','O link individual está temporariamente indisponível.',503);
@@ -59,6 +68,10 @@ export function validateSubmission(payload,issue){
  return{answers,signer_name:payload.signer_name.trim(),signature_strokes:signatureStrokes(payload.signature_strokes),confirmed:true,confirmation_version:confirmation.version,confirmation_text:confirmation.text,...(issue.kind==='anamnese'?{general_data_consent:true,general_data_text:confirmation.general_data_text}:{}),...(issue.kind==='imagem'?{image_use:payload.image_use}:{})};
 }
 export function describeIssue(row){return Object.fromEntries(['id','document_id','patient_id','visit_id','template_id','template_version','kind','title','status','issued_at','expires_at','snapshot_hash','received_at','revoked_at'].map(k=>[k,row[k]??null]));}
-export function publicDocument(row){return{id:row.id,title:row.title,kind:row.kind,templateVersion:row.template_version,snapshot:row.snapshot,patientName:row.identity.name};}
+export function publicDocument(row){
+ const cpf=String(row.identity?.cpf||'').replace(/\D/g,'');
+ const patientCpfMasked=/^\d{11}$/.test(cpf)?`${cpf.slice(0,3)}.•••.•••-${cpf.slice(9)}`:null;
+ return{id:row.id,title:row.title,kind:row.kind,templateVersion:row.template_version,snapshot:row.snapshot,patientName:row.identity.name,...(patientCpfMasked?{patientCpfMasked}:{}),...(row.confirmation?.professional_brand?{professionalBrand:row.confirmation.professional_brand}:{})};
+}
 export async function assertIssueIntegrity(row){const envelope=Object.fromEntries(['document_id','template_id','template_version','kind','title','patient_id','visit_id','identity','snapshot','confirmation'].map(k=>[k,row[k]]));if(await digest(canonical(envelope))!==row.snapshot_hash)reject('custom_integrity_invalid','A versão apresentada não corresponde ao registro da emissão.',409);}
 export function paths(row){if(!uuid(row.clinic_id)||!uuid(row.id))reject('custom_integrity_invalid','Identificação do original inválida.',409);const prefix=row.clinic_id+'/'+row.id+'/';return{pdf_path:prefix+'documento.pdf',signature_path:prefix+'assinatura.json'};}

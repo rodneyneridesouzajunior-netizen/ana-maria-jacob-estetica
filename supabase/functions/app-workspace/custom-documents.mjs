@@ -1,4 +1,5 @@
 import {reject,exact,uuid,identifier,canonical,digest,issueSnapshot,describeIssue} from '../_shared/custom-documents.mjs';
+import {professionalBrand,DEFAULT_PROFESSIONAL_ID} from '../_shared/app-workspace-domain/clinic-domain.mjs';
 export const CUSTOM_DOCUMENT_ACTIONS=Object.freeze(['emitir_documento_paciente','listar_emissoes_documento','revogar_documento_paciente','obter_pdf_documento_paciente']);
 const actor=ctx=>({p_clinic:ctx.clinicId,p_actor:ctx.userId,p_session:ctx.sessionId});
 export function createCustomDocuments({repository,authorize,now=()=>new Date().toISOString()}){
@@ -20,7 +21,10 @@ export function createCustomDocuments({repository,authorize,now=()=>new Date().t
   else{
    const workspace=await repository.load(ctx.clinicId);if(workspace?.revision!==p.expected_revision)reject('revision_conflict','O prontuário mudou. Atualize antes de emitir.',409);
    const document=workspace.state.documentResponses?.find(d=>d.id===p.document_id),patient=workspace.state.patients?.find(x=>x.id===document?.patientId),visit=workspace.state.visits?.find(x=>x.id===document?.visitId);
-   const stamp=now(),snapshot=issueSnapshot(document,patient,visit,{now:stamp}),candidate={...snapshot,id:p.operation_id,clinic_id:ctx.clinicId,token_nonce:crypto.randomUUID(),expires_at:new Date(Date.parse(stamp)+days*86400000).toISOString()};
+   const linkedAppointment=visit?.appointmentId?workspace.state.appointments?.find(ap=>ap.id===visit.appointmentId):null;
+   const profId=visit?.professionalId||linkedAppointment?.professionalId||patient?.professionalId||DEFAULT_PROFESSIONAL_ID;
+   const brand=professionalBrand(workspace.state,profId);
+   const stamp=now(),snapshot=issueSnapshot(document,patient,visit,{now:stamp,professionalBrand:brand}),candidate={...snapshot,id:p.operation_id,clinic_id:ctx.clinicId,token_nonce:crypto.randomUUID(),expires_at:new Date(Date.parse(stamp)+days*86400000).toISOString()};
    candidate.snapshot_hash=await digest(canonical(snapshot));candidate.token_hash=await repository.customTokenHash(candidate);
    row=await repository.customIssueCreate({...a,p_operation:p.operation_id,p_expected:p.expected_revision,p_request_hash:request_hash,p_snapshot:candidate});
   }

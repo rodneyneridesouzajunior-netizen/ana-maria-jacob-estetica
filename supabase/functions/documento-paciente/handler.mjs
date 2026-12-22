@@ -28,7 +28,12 @@ export function createPublicDocumentHandler({repository,renderPDF,rateLimit}){
    if(renderPDF.validate)await renderPDF.validate(issue,submission);
    claim=crypto.randomUUID();const reserved=await repository.customReserve({...access,p_operation:operation,p_submission_hash:submissionHash,p_payload:submission,p_claim:claim});
    if(reserved.received_at){claim=null;return respond({ok:true,receipt:await receipt(reserved)});}
-   const packet={schema:1,issue_id:id,clinic_id:reserved.clinic_id,document_id:reserved.document_id,snapshot_hash:reserved.snapshot_hash,signed_at:reserved.signed_at,submission:reserved.submission_payload};
+   const rawIp=(req.headers.get('cf-connecting-ip')||req.headers.get('x-forwarded-for')||'').split(',')[0].trim();
+   const ipMasked=rawIp.includes('.')?rawIp.replace(/\.\d+$/,'.xxx'):rawIp.includes(':')?rawIp.split(':').slice(0,3).join(':')+':xxxx':'local';
+   const ipSha256=rawIp?await digest(rawIp):null;
+   const userAgent=(req.headers.get('user-agent')||'').replace(/[^\x20-\x7E]/g,'').slice(0,140);
+   const forensicEvidence={legal_basis:'MP 2.200-2/2001 Art. 10 par. 2 e Lei 14.063/2020',ip_masked:ipMasked,ip_sha256:ipSha256,user_agent:userAgent};
+   const packet={schema:1,issue_id:id,clinic_id:reserved.clinic_id,document_id:reserved.document_id,snapshot_hash:reserved.snapshot_hash,signed_at:reserved.signed_at,submission:reserved.submission_payload,forensic_evidence:forensicEvidence};
    const signature=new TextEncoder().encode(canonical(packet)),pdf=await renderPDF(reserved,packet);
    if(!(pdf instanceof Uint8Array)||pdf.length<8||pdf.length>5242880||String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-')reject('custom_pdf_invalid','Não foi possível produzir o PDF original.',503);
    const artifacts={...paths(reserved),signature_sha256:await digest(signature),pdf_sha256:await digest(pdf)};

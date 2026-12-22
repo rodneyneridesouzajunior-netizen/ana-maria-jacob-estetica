@@ -12,6 +12,8 @@ const revision=n=>Number.isSafeInteger(n)&&n>=0;
 async function limited(req,max){if(Number(req.headers.get('content-length')||0)>max)fail('body_too_large','Envio acima do limite.',413);const reader=req.body?.getReader(),chunks=[];let length=0;if(!reader)return new Uint8Array();while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>max){await reader.cancel();fail('body_too_large','Envio acima do limite.',413);}chunks.push(value);}const result=new Uint8Array(length);let offset=0;for(const part of chunks){result.set(part,offset);offset+=part.length;}return result;}
 function publicPhoto(p){if(!p)return null;const {original_path,preview_path,status,...safe}=p;return safe;}
 function workspace(row,state){return {schema:1,revision:row?.revision||0,state:row?.state||state,state_hash:row?.state_hash||null,updated_at:row?.updated_at||row?.created_at||null};}
+const SYSTEM_ADMIN_USER_ID='c069aff2-9b81-408d-8dfe-3411f9c9419b';
+const ALLOWED_WORKSPACE_ROLES=new Set(['owner','professional']);
 export function createWorkspaceHandler({authenticate,authorize,repository,now=()=>new Date().toISOString()}){
  const clinical=createClinicalBridge({repository,authorize});
  const siteBooking=createSiteBooking({repository,authorize,now});
@@ -24,8 +26,9 @@ export function createWorkspaceHandler({authenticate,authorize,repository,now=()
    if(origin&&!ORIGINS.has(origin))fail('origin_forbidden','Origem não autorizada.',403);
    if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
    if(req.method!=='POST')fail('method_not_allowed','Use POST.',405);
-   ctx=await authenticate(req);if(ctx.authMethod!=='supabase_auth'||ctx.role!=='owner'||ctx.aal!=='aal2'||!uuid(ctx.clinicId)||!uuid(ctx.userId)||!uuid(ctx.sessionId))fail('owner_mfa_required','Entre com a conta proprietária e confirme o autenticador.',403);
-   const fields={ok:true,auth_method:'supabase_auth',role:'owner',clinic_id:ctx.clinicId};
+   ctx=await authenticate(req);if(ctx.authMethod!=='supabase_auth'||!ALLOWED_WORKSPACE_ROLES.has(ctx.role)||ctx.aal!=='aal2'||!uuid(ctx.clinicId)||!uuid(ctx.userId)||!uuid(ctx.sessionId))fail('owner_mfa_required','Entre com uma conta autorizada da clínica e confirme o autenticador.',403);
+   const isSystemAdmin=ctx.userId===SYSTEM_ADMIN_USER_ID;
+   const fields={ok:true,auth_method:'supabase_auth',role:ctx.role,actor_id:ctx.userId,actor_name:ctx.displayName||null,is_system_admin:isSystemAdmin,clinic_id:ctx.clinicId};
    const multipart=(req.headers.get('content-type')||'').startsWith('multipart/form-data');
    const bytes=await limited(req,multipart?11*1024*1024:5*1024*1024);let p;
    try{p=multipart?await new Request(req.url,{method:'POST',headers:{'Content-Type':req.headers.get('content-type')},body:bytes}).formData():JSON.parse(new TextDecoder().decode(bytes));}catch{fail('invalid_payload','Envio inválido.');}
@@ -34,7 +37,10 @@ export function createWorkspaceHandler({authenticate,authorize,repository,now=()
    if(CUSTOM_DOCUMENT_ACTIONS.includes(action))return response({...fields,...await customDocuments(p,ctx,req)});
    if(SITE_BOOKING_ACTIONS.includes(action))return response({...fields,...await siteBooking(p,ctx,req)});
    if(CLINICAL_COMPLETION_ACTIONS.includes(action))return response({...fields,...await completion(p,ctx,req)});
-   if(CLINICAL_SETTINGS_ACTIONS.includes(action))return response({...fields,...await settings(p,ctx,req)});
+   if(CLINICAL_SETTINGS_ACTIONS.includes(action)){
+    if(ctx.role!=='owner'&&!isSystemAdmin)fail('system_admin_required','Apenas o administrador do sistema (Neri) pode alterar configurações clínicas estruturais.',403);
+    return response({...fields,...await settings(p,ctx,req)});
+   }
    if(CLINICAL_ACTIONS.includes(action))return response({...fields,...await clinical(p,ctx,req)});
    if(action==='abrir'){const row=await repository.load(ctx.clinicId),state=emptyState();return response({...fields,workspace:workspace(row,state)});}
    if(action==='status_operacao'){
@@ -58,6 +64,10 @@ export function createWorkspaceHandler({authenticate,authorize,repository,now=()
     const fingerprint=await hash(stable({expected_revision:expected,state:p.state})),prior=await repository.operation(ctx.clinicId,operationId);
     if(prior){if(prior.kind!=='commit'||prior.fingerprint!==fingerprint)fail('operation_reused','Esta operação já foi usada com outros dados.',409);const saved=await repository.version(ctx.clinicId,prior.revision);return response({...fields,workspace:workspace(saved),operation:{id:operationId,status:'committed',revision:prior.revision,replayed:true}});}
     const [row,photos]=await Promise.all([repository.load(ctx.clinicId),repository.photos(ctx.clinicId)]),old=row?.state||emptyState();if((row?.revision||0)!==expected)fail('revision_conflict','Outra alteração foi salva. Mantenha o rascunho e confira a versão atual.',409);
+    if(ctx.role==='professional'&&stable(old.clinic||{})!==stable(p.state.clinic||{})){
+     const allowBlocksOnly=stable({...(old.clinic||{}),blocks:null,readAlerts:null})===stable({...(p.state.clinic||{}),blocks:null,readAlerts:null});
+     if(!allowBlocksOnly)fail('system_admin_required','Apenas o administrador do sistema (Neri) pode alterar configurações estruturais da clínica.',403);
+    }
     try{validateTransition(old,p.state,{photos,now:now()});}catch(error){if(error instanceof WorkspaceError)throw error;fail('invalid_state','O estado contém valores incompatíveis com as regras operacionais.');}const state=structuredClone(p.state);state.revision=expected+1;state.auditLog.push({id:operationId,at:now(),action:(p.state.recycleBin||[]).length>(old.recycleBin||[]).length?'Movido para a lixeira: '+p.state.recycleBin.at(-1).label:openRecycleEntries(p.state).length<openRecycleEntries(old).length?'Registro recuperado da lixeira':'Revisão operacional confirmada',revision:state.revision,actorId:ctx.userId});
     const saved=await repository.commit({...actor,p_fingerprint:fingerprint,p_expected:expected,p_state:state,p_state_hash:await hash(stable(state))});return response({...fields,workspace:workspace(saved),operation:{id:operationId,status:'committed',revision:saved.revision,replayed:saved.replayed}});
    }
