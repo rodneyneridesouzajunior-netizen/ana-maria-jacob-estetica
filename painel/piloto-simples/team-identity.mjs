@@ -10,8 +10,8 @@ const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-
 export function teamProfessionals(state){return clinicConfig(state).professionals.filter(p=>p.role!=='secretaria');}
 /** O aplicativo só mostra nomes e filtros por profissional quando há mais de uma pessoa atendendo. */
 export function isTeam(state){return teamProfessionals(state).filter(p=>p.active!==false).length>1;}
-/** Primeiro nome, para caber na frente de cada lançamento. */
-export function shortName(name,words=1){return String(name??'').trim().split(/\s+/).filter(Boolean).slice(0,words).join(' ');}
+/** Primeiro nome (preservando título Dr./Dra. quando presente), para caber na frente de cada lançamento. */
+export function shortName(name,words=1){const parts=String(name??'').trim().split(/\s+/).filter(Boolean),count=parts.length>1&&/^dr[a]?\.?$/i.test(parts[0])?words+1:words;return parts.slice(0,count).join(' ');}
 /** Nomes curtos sem ambiguidade: duas "Ana" viram "Ana Maria" e "Ana Paula"; se ainda coincidir, nome completo. */
 export function teamLabels(state){
   const people=clinicConfig(state).professionals,labels=new Map();

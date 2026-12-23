@@ -91,7 +91,9 @@ export function saveProcedure(state,input){return atomic(state,s=>operation(s,in
   if(consentTemplateId&&!(s.documentTemplates||[]).some(t=>t.id===consentTemplateId&&t.kind==='termo'))fail('Modelo de consentimento não encontrado. Selecione um termo existente.');
   const allowedInactiveIds=new Set((old?.defaultSupplies||[]).map(x=>x.productId));
   const defaultSupplies=Object.hasOwn(data,'defaultSupplies')?normalizeProcedureSupplies(data.defaultSupplies,s.products,{requireActive:true,allowedInactiveIds}):(old?.defaultSupplies?.length?normalizeProcedureSupplies(old.defaultSupplies,s.products):[]);
-  const item={...old,id,name:text(data.name,120,'o nome do procedimento'),category:text(data.category??old?.category,80,'a categoria',false),emoji:text(data.emoji??old?.emoji,24,'o emoji',false),recordMode,price:money(data.price),cost:money(data.cost),duration:integer(data.duration,5,480,'Duração'),returnDays:rule.unit==='days'?rule.interval:0,returnInterval:rule.interval,returnUnit:rule.unit,consentTemplateId,requiredDocumentIds,active:data.active!==false,version:(old?.version||0)+1,createdAt:old?.createdAt||now,updatedAt:now};
+  const rawDuration=data.duration===undefined?(old?.duration??null):data.duration;
+  const duration=rawDuration===null||typeof rawDuration==='string'&&!rawDuration.trim()?null:integer(rawDuration,5,480,'Duração');
+  const item={...old,id,name:text(data.name,120,'o nome do procedimento'),category:text(data.category??old?.category,80,'a categoria',false),emoji:text(data.emoji??old?.emoji,24,'o emoji',false),recordMode,price:money(data.price),cost:money(data.cost),duration,returnDays:rule.unit==='days'?rule.interval:0,returnInterval:rule.interval,returnUnit:rule.unit,consentTemplateId,requiredDocumentIds,active:data.active!==false,version:(old?.version||0)+1,createdAt:old?.createdAt||now,updatedAt:now};
   if(defaultSupplies.length)item.defaultSupplies=defaultSupplies;else delete item.defaultSupplies;
   if(old){if(!defaultSupplies.length)delete old.defaultSupplies;Object.assign(old,item);}else s.procedures.push(item);return item;
 }));}

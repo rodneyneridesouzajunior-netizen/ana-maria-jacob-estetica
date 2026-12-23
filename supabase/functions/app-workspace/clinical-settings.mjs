@@ -2,12 +2,15 @@ import {visitProcedureSnapshots} from '../_shared/app-workspace-domain/operation
 import {fail,hash,stable,uuid,validId} from './rules.mjs';
 import {validateClinicalPolicy} from './clinical-completion.mjs';
 export const CLINICAL_SETTINGS_ACTIONS=Object.freeze(['listar_configuracao_clinica','configurar_conta_profissional','configurar_documentos_procedimento','status_configuracao_clinica']);
+export const PRIMARY_CLINIC_ID='34a18ef9-28c2-426a-afb3-eaa732ffed58';
+export const SYSTEM_ADMIN_USER_ID='c069aff2-9b81-408d-8dfe-3411f9c9419b';
+export const isWorkspaceSystemAdmin=ctx=>ctx?.role==='owner'&&(ctx.clinicId!==PRIMARY_CLINIC_ID||ctx.userId===SYSTEM_ADMIN_USER_ID);
 const actor=ctx=>({p_clinic:ctx.clinicId,p_actor:ctx.userId,p_session:ctx.sessionId});
 const allowed=(p,keys)=>{if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['acao',...keys].includes(k)))fail('clinical_configuration_invalid','A configuração contém campos não reconhecidos.');};
 function common(p){if(!uuid(p.operation_id)||!Number.isSafeInteger(p.expected_version)||p.expected_version<0||!['active','revoked'].includes(p.status)||typeof p.reason!=='string'||p.reason.trim().length<3||p.reason.trim().length>500||/[\x00-\x1f]/.test(p.reason)||p.confirmed!==true)fail('clinical_configuration_invalid','Confira a seleção, a versão e o motivo; confirme a configuração explicitamente.');}
 export function createClinicalSettings({repository,authorize}){
  return async function clinicalSettings(p,ctx,req){
-  if(p.acao==='listar_configuracao_clinica'){allowed(p,[]);return {settings:await repository.clinicalSettings(actor(ctx))};}
+  if(p.acao==='listar_configuracao_clinica'){allowed(p,[]);const raw=await repository.clinicalSettings(actor(ctx));return {settings:raw&&typeof raw==='object'&&!Array.isArray(raw)?{...raw,is_system_admin:isWorkspaceSystemAdmin(ctx)}:raw};}
   if(p.acao==='status_configuracao_clinica'){allowed(p,['operation_id','kind']);if(!uuid(p.operation_id)||!['profile','policy'].includes(p.kind))fail('clinical_configuration_invalid','Confira o identificador e o tipo de configuração.');return {configuration:await repository.clinicalConfigurationOperation({...actor(ctx),p_operation:p.operation_id,p_kind:p.kind})};}
   if(p.acao==='configurar_conta_profissional'){
    allowed(p,['operation_id','professional_id','member_id','expected_version','status','reason','confirmed']);common(p);

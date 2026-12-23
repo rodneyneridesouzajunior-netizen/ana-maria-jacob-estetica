@@ -28,7 +28,7 @@ export function createCloudStore({session,fetchImpl=globalThis.fetch,timeoutMs=2
     return {canReconcilePending:capability.canReconcile&&!pending.reconciliationBlockedReason,reconciliationBlockedReason:pending.reconciliationBlockedReason||capability.reason||null};
   };
   const status=(kind,message,details={})=>{if(locked&&kind!=='locked')return;try{onStatus({kind,message,revision:current?.revision,pending:!!pending,operationId:pending?.payload.operation_id,canDiscardPending:!!pending?.rejected,...reconciliationInfo(),...details});}catch{}};
-  const invalidate=reason=>{if(locked)return;locked=true;generation++;current=null;clinicId=null;pending=null;for(const c of controllers)c.abort();status('locked','Acesso encerrado. Entre novamente.');try{onInvalidated(reason);}catch{}};
+  const invalidate=reason=>{if(locked)return;locked=true;generation++;current=null;clinicId=null;actorContext=null;pending=null;for(const c of controllers)c.abort();status('locked','Acesso encerrado. Entre novamente.');try{onInvalidated(reason);}catch{}};
   const unsubscribe=session.subscribe?.(invalidate);
   const assertOpen=()=>{if(closed||locked)throw fail('session_closed','A conexão foi encerrada. Entre novamente.');};
   const check=turn=>{assertOpen();if(turn!==generation)throw fail('session_changed','O acesso mudou. A resposta foi descartada.');};
@@ -36,7 +36,8 @@ export function createCloudStore({session,fetchImpl=globalThis.fetch,timeoutMs=2
   function envelope(data,{write=false}={}){
     if(!plain(data)||data.ok!==true||data.auth_method!=='supabase_auth'||!['owner','professional'].includes(data.role)||!uuidValue(data.clinic_id))throw fail('invalid_response','O servidor não confirmou uma resposta autenticada compatível.',{uncertain:write});
     if(clinicId&&clinicId!==data.clinic_id){invalidate('clinic_changed');throw fail('clinic_changed','A clínica mudou. Entre novamente.');}
-    actorContext={role:data.role,actorId:data.actor_id||null,actorName:data.actor_name||null,isSystemAdmin:data.is_system_admin===true||data.actor_id==='c069aff2-9b81-408d-8dfe-3411f9c9419b'};
+    if(actorContext?.role&&actorContext.role!==data.role){invalidate('role_changed');throw fail('role_changed','O perfil de acesso mudou. Entre novamente.');}
+    actorContext={role:data.role,actorId:data.actor_id||null,actorName:data.actor_name||null,isSystemAdmin:data.is_system_admin===true||(data.role==='owner'&&data.actor_id==='c069aff2-9b81-408d-8dfe-3411f9c9419b')};
     return data;
   }
   async function request(payload,{write=false,multipart=false}={}) {
@@ -49,9 +50,11 @@ export function createCloudStore({session,fetchImpl=globalThis.fetch,timeoutMs=2
         body:multipart?payload:JSON.stringify(payload),signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'
       });
       await authCurrent(auth,turn);
-      // HTTP access denial must invalidate even if a gateway returned HTML.
-      if(response.status===401||response.status===403){invalidate('access_denied');session.invalidate?.('access_denied');throw fail('access_denied','O acesso precisa ser confirmado novamente.',{status:response.status});}
-      let data;try{data=await response.json();}catch{check(turn);throw fail('invalid_response','O servidor não confirmou o resultado. Confira a operação antes de tentar outra.',{status:response.status,uncertain:write&&(response.ok||response.status>=500)});}
+      // HTTP access denial must invalidate even if a gateway returned HTML, except explicit role-level admin guard.
+      let preParsed=undefined;
+      if(response.status===403){try{preParsed=await response.json();}catch{preParsed=null;}}
+      if(response.status===401||(response.status===403&&!(preParsed?.ok===false&&preParsed?.codigo==='system_admin_required'))){invalidate('access_denied');session.invalidate?.('access_denied');throw fail('access_denied','O acesso precisa ser confirmado novamente.',{status:response.status});}
+      let data=preParsed;if(data===undefined){try{data=await response.json();}catch{check(turn);throw fail('invalid_response','O servidor não confirmou o resultado. Confira a operação antes de tentar outra.',{status:response.status,uncertain:write&&(response.ok||response.status>=500)});}}
       await authCurrent(auth,turn);
       if(!response.ok||data?.ok===false) {
         const code=typeof data?.codigo==='string'?data.codigo:typeof data?.code==='string'?data.code:typeof data?.error?.code==='string'?data.error.code:'http_'+response.status;

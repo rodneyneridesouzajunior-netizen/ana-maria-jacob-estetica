@@ -77,7 +77,8 @@ test('servidor: identidade completa só para anamnese recebida, com titular e MF
   assert.equal((await make(source({status:'processando'}))(payload)).body.codigo,'source_not_received');
   assert.equal((await make(source({archived:true}))(payload)).body.codigo,'source_not_received');
   assert.equal((await make(source())({...payload,source_kind:'documento_clinico'})).status,422);
-  for(const auth of [{...ctx,aal:'aal1'},{...ctx,role:'professional'}])assert.notEqual((await make(source(),auth)(payload)).status,200,'sem titular com MFA não há identidade');
+  for(const auth of [{...ctx,aal:'aal1'},{...ctx,role:'viewer'},{...ctx,role:'assistant'}])assert.notEqual((await make(source(),auth)(payload)).status,200,'sem conta autorizada com MFA não há identidade');
+  assert.equal((await make(source(),{...ctx,role:'professional'})(payload)).status,200,'profissional ativa com MFA sincroniza cadastros');
   const bad=await make(source({identity:{name:'X',cpf:'11111111111',birth_date:'10/05/1990',phone:'12'}}))(payload);assert.deepEqual(bad.body.identity,{name:'X',cpf:'',birth_date:'',phone:''});
 });
 

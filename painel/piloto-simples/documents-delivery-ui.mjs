@@ -1,6 +1,7 @@
 import {getDocumentsService,safeDocumentURL} from './documents-service.mjs';
 import {escapeHTML as e} from './feature-ui.mjs';
 import {requestActionCode} from './action-confirmation.mjs';
+import {professionalBrand,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
 
 /** Link do WhatsApp com mensagem pronta. Sem nome do procedimento nem dado de saúde no texto. */
 export function whatsappMessage(state,record,issue){
@@ -11,7 +12,11 @@ export function whatsappMessage(state,record,issue){
  const first=String(patient.name||'').trim().split(/\s+/)[0]||'';
  const until=issue.expires_at?new Date(issue.expires_at).toLocaleDateString('pt-BR'):'';
  const url=safeDocumentURL(issue.public_url,{publicPage:true});
- const text='Olá'+(first?', '+first:'')+'! Aqui é da clínica Ana Maria Jacob. Segue o link para você ler, preencher e assinar o seu documento antes do atendimento:\n'+url+'\n\nO link é pessoal'+(until?' e vale até '+until:'')+'. Por favor, não envie informações de saúde por aqui no WhatsApp.';
+ const visit=(state.visits||[]).find(v=>v.id===record.visitId);
+ const profId=visit?.professionalId||patient?.professionalId||DEFAULT_PROFESSIONAL_ID;
+ const pb=profId&&profId!==DEFAULT_PROFESSIONAL_ID?professionalBrand(state,profId):null;
+ const sender=pb&&pb.id!==DEFAULT_PROFESSIONAL_ID?'do atendimento da '+(pb.name||'Dra. Rayane Morais'):'da clínica Ana Maria Jacob';
+ const text='Olá'+(first?', '+first:'')+'! Aqui é '+sender+'. Segue o link para você ler, preencher e assinar o seu documento antes do atendimento:\n'+url+'\n\nO link é pessoal'+(until?' e vale até '+until:'')+'. Por favor, não envie informações de saúde por aqui no WhatsApp.';
  return 'https://wa.me/'+number+'?text='+encodeURIComponent(text);
 }
 

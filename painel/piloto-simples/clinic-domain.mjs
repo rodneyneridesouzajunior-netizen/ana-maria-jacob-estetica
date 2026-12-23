@@ -40,9 +40,12 @@ export function professionalBrand(state,id){
   return {
     id:p?.id||DEFAULT_PROFESSIONAL_ID,
     name:p?.name||'Ana Maria Jacob',
+    legalName:String(p?.legalName||p?.name||(isAna?'Ana Maria Costa Jacob':'')).trim(),
+    specialty:String(p?.specialty||(isAna?'Farmacêutica Esteta':'')).trim(),
     brandName:String(p?.brandName||(isAna?'Ana Maria Jacob · Estética Avançada':p?.name||'Clínica de Estética')).trim(),
     councilCredential:String(p?.councilCredential||(isAna?'Farmacêutica · CRF/MG 40880':'')).trim(),
     taxId:String(p?.taxId||'').trim(),
+    pixKey:String(p?.pixKey||'').trim(),
     logoUrl:String(p?.logoUrl||(isAna?'https://anamariajacob.com.br/assets/identidade-visual-transparente-v1.png':'')).trim(),
     whatsapp:String(p?.whatsapp||(isAna?'5531995844803':'')).trim(),
     instagram:String(p?.instagram||(isAna?'@anamariajacob':'')).trim(),
@@ -77,18 +80,20 @@ export function saveClinicSettings(state,{name,weekly}){
   ensureClinic(state);Object.assign(state.clinic,checked,{hoursConfirmed:true});return state.clinic;
 }
 const optText=(value,max=180)=>{const s=String(value??'').trim();if(s.length>max)throw Error(`Texto excede ${max} caracteres.`);return s;};
+const BRAND_FIELD_LIMITS=Object.freeze([['legalName',140],['specialty',160],['brandName',140],['councilCredential',80],['taxId',32],['pixKey',120],['logoUrl',400],['whatsapp',30],['instagram',60]]);
 export function saveProfessional(state,input){
   const name=requiredText(input.name,'Nome'),role=input.role;
   if(!Object.hasOwn(CLINIC_ROLES,role))throw Error('Papel da equipe inválido.');
   ensureClinic(state);const old=input.id?state.clinic.professionals.find(p=>p.id===input.id):null;
   if(input.id&&!old)throw Error('Integrante indisponível. Reabra a página.');
   const brandFields={};
-  for(const [k,max] of [['brandName',140],['councilCredential',80],['taxId',32],['logoUrl',400],['whatsapp',30],['instagram',60]]){
+  for(const [k,max] of BRAND_FIELD_LIMITS){
     const val=input[k]!==undefined?optText(input[k],max):(old?.[k]||'');
     if(val)brandFields[k]=val;
   }
   const person={...old,id:old?.id||uid(),name,role,active:input.active===true,canAttend:role!=='secretaria',...brandFields};
-  for(const k of ['brandName','councilCredential','taxId','logoUrl','whatsapp','instagram'])if(input[k]!==undefined&&!optText(input[k],400))delete person[k];
+  for(const [k,max] of BRAND_FIELD_LIMITS)if(input[k]!==undefined&&!optText(input[k],max))delete person[k];
+  if(input.weekly!==undefined){if(input.weekly===null)delete person.weekly;else person.weekly=validateWeekly(input.weekly);}
   if(old)state.clinic.professionals=state.clinic.professionals.map(p=>p.id===old.id?person:p);else state.clinic.professionals.push(person);
   return person;
 }
@@ -121,12 +126,13 @@ export function saveBlock(state,input){
   if(old)state.clinic.blocks=state.clinic.blocks.map(b=>b.id===old.id?item:b);else state.clinic.blocks.push(item);
   return item;
 }
+function effectiveWeeklyFor(clinic,person){return Array.isArray(person?.weekly)&&person.weekly.length===7?person.weekly:clinic.weekly;}
 function availabilityError(state,item,excludeId){
   const c=clinicConfig(state),professionalId=effectiveProfessional(item),start=timeMinutes(item.time),end=start+item.duration;
   const person=c.professionals.find(p=>p.id===professionalId);
   if(!person||!person.active||person.canAttend===false||person.role==='secretaria')return 'Selecione um profissional ativo que realiza atendimentos.';
   const holiday=c.holidays.find(h=>h.date===item.date);if(holiday)return `Clínica fechada nesta data: ${holiday.reason}.`;
-  const day=c.weekly.find(d=>d.day===weekday(item.date));
+  const day=effectiveWeeklyFor(c,person).find(d=>d.day===weekday(item.date));
   if(!day?.enabled)return 'A clínica está fechada neste dia da semana.';
   if(start<timeMinutes(day.start)||end>timeMinutes(day.end))return `Atendimento fora do expediente (${day.start}–${day.end}).`;
   if(day.breaks.some(b=>overlaps(start,end,timeMinutes(b.start),timeMinutes(b.end))))return 'O atendimento coincide com um intervalo da clínica.';
@@ -148,7 +154,7 @@ export function validateClinicAppointment(state,item,excludeId=item.id){
 export function getAvailableSlots(state,{date,professionalId=DEFAULT_PROFESSIONAL_ID,duration=60,step=15,patientId,excludeId,fromTime}={}){
   dateRequired(date);if(!Number.isInteger(duration)||duration<5||duration>480)throw Error('A duração deve ficar entre 5 e 480 minutos.');
   if(!Number.isInteger(step)||step<5||step>120)throw Error('Passo de horários inválido.');
-  const c=clinicConfig(state),day=c.weekly.find(d=>d.day===weekday(date));
+  const c=clinicConfig(state),person=c.professionals.find(p=>p.id===professionalId),day=effectiveWeeklyFor(c,person).find(d=>d.day===weekday(date));
   if(!day?.enabled)return [];
   const slots=[],first=Math.max(timeMinutes(day.start),fromTime?timeMinutes(fromTime):0),last=timeMinutes(day.end);
   for(let start=timeMinutes(day.start);start+duration<=last;start+=step){

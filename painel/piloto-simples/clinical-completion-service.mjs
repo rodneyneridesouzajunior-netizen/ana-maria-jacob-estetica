@@ -5,11 +5,11 @@ const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const copy=v=>structuredClone(v);
 const fail=(code,message,options)=>{throw new IntegrationError(code,message,options);};
 const actions=new Set(['listar_configuracao_clinica','configurar_conta_profissional','configurar_documentos_procedimento','preparar_conclusao_clinica','concluir_consulta_clinica','status_conclusao_clinica','status_configuracao_clinica']);
-const knownRejections=new Set(['clinical_configuration_invalid','clinical_procedure_missing','clinical_policy_mismatch','clinical_procedure_versions_conflict','clinical_policy_required','clinical_confirmation_required','invalid_clinical_completion','clinical_requirements_pending','clinical_review_changed','clinical_visit_missing','clinical_visit_locked','clinical_procedure_snapshot_required','revision_conflict','operation_reused','invalid_workspace_state','clinical_professional_missing','clinical_professional_unavailable','clinical_completion_invalid','clinical_professional_changed','clinical_policy_changed','clinical_documents_incomplete','clinical_document_changed','document_integrity_invalid','document_source_missing','document_source_unavailable','document_deletion_in_progress','document_binding_invalid']);
+const knownRejections=new Set(['system_admin_required','clinical_configuration_invalid','clinical_procedure_missing','clinical_policy_mismatch','clinical_procedure_versions_conflict','clinical_policy_required','clinical_confirmation_required','invalid_clinical_completion','clinical_requirements_pending','clinical_review_changed','clinical_visit_missing','clinical_visit_locked','clinical_procedure_snapshot_required','revision_conflict','operation_reused','invalid_workspace_state','clinical_professional_missing','clinical_professional_unavailable','clinical_completion_invalid','clinical_professional_changed','clinical_policy_changed','clinical_documents_incomplete','clinical_document_changed','document_integrity_invalid','document_source_missing','document_source_unavailable','document_deletion_in_progress','document_binding_invalid']);
 export function createClinicalCompletionService({session,request,fetchImpl=globalThis.fetch,uuidFactory=()=>crypto.randomUUID(),timeoutMs=25000}={}){
  if(!session?.requireReady||!session?.assertCurrent||!session?.subscribe)fail('session_required','Entre com a conta da clínica.');
- let closed=false,generation=0,clinicId=null,pending=null,prepared=null,busy=false;const controllers=new Set();
- const stop=()=>{closed=true;generation++;pending=null;prepared=null;busy=false;for(const c of controllers)c.abort();controllers.clear();};
+ let closed=false,generation=0,clinicId=null,actorRole=null,pending=null,prepared=null,busy=false;const controllers=new Set();
+ const stop=()=>{closed=true;generation++;clinicId=null;actorRole=null;pending=null;prepared=null;busy=false;for(const c of controllers)c.abort();controllers.clear();};
  const unsubscribe=session.subscribe(stop),check=g=>{if(closed||g!==generation)fail('session_closed','A sessão mudou. A resposta foi descartada.');};
  async function call(action,data={},write=false){
   if(!actions.has(action))fail('unsupported_operation','Operação clínica não reconhecida.');
@@ -18,13 +18,16 @@ export function createClinicalCompletionService({session,request,fetchImpl=globa
    if(request)result=await request('app-workspace',action,captured,{signal:controller.signal});
    else {const response=await fetchImpl(PUBLIC_BACKEND.supabaseUrl+'/functions/v1/app-workspace',{method:'POST',headers:{Authorization:'Bearer '+auth.token,apikey:PUBLIC_BACKEND.publishableKey,'Content-Type':'application/json'},body:JSON.stringify({...captured,acao:action}),signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
     check(g);await session.assertCurrent(auth);check(g);
-    if([401,403].includes(response.status)){stop();session.invalidate?.('clinical_access_denied');fail('access_denied','Entre novamente com sua conta pessoal e o autenticador.',{status:response.status});}
-    try{result=await response.json();}catch{fail('invalid_response','Não foi possível confirmar a resposta do serviço.',{uncertain:write});}
-    if(!response.ok){const rejected=write&&[404,409,422].includes(response.status)&&result.ok===false&&knownRejections.has(result.codigo);const error=new IntegrationError(result.codigo||'service_error',typeof result.erro==='string'?result.erro.slice(0,1000):'Não foi possível confirmar a operação.',{status:response.status,uncertain:write&&!rejected});error.definitiveRejection=rejected;throw error;}
+    let preParsed=undefined;
+    if(response.status===403){try{preParsed=await response.json();}catch{preParsed=null;}}
+    if(response.status===401||(response.status===403&&!(preParsed?.ok===false&&preParsed?.codigo==='system_admin_required'))){stop();session.invalidate?.('clinical_access_denied');fail('access_denied','Entre novamente com sua conta pessoal e o autenticador.',{status:response.status});}
+    if(preParsed!==undefined)result=preParsed;
+    else{try{result=await response.json();}catch{fail('invalid_response','Não foi possível confirmar a resposta do serviço.',{uncertain:write});}}
+    if(!response.ok){const rejected=write&&[403,404,409,422].includes(response.status)&&result.ok===false&&knownRejections.has(result.codigo);const error=new IntegrationError(result.codigo||'service_error',typeof result.erro==='string'?result.erro.slice(0,1000):'Não foi possível confirmar a operação.',{status:response.status,uncertain:write&&!rejected});error.definitiveRejection=rejected;throw error;}
    }
    check(g);await session.assertCurrent(auth);check(g);if(expired)fail('timeout','O serviço demorou. Confira a gravação antes de repetir.',{uncertain:write});
-   if(!plain(result)||result.ok!==true||result.auth_method!=='supabase_auth'||result.role!=='owner'||!uuid(result.clinic_id)||clinicId&&result.clinic_id!==clinicId){stop();session.invalidate?.('clinical_context_changed');fail('unexpected_auth_context','O serviço não confirmou a clínica e a conta atuais.');}
-   clinicId=result.clinic_id;return result;
+   if(!plain(result)||result.ok!==true||result.auth_method!=='supabase_auth'||!['owner','professional'].includes(result.role)||actorRole&&actorRole!==result.role||!uuid(result.clinic_id)||clinicId&&result.clinic_id!==clinicId){stop();session.invalidate?.('clinical_context_changed');fail('unexpected_auth_context','O serviço não confirmou a clínica e a conta atuais.');}
+   clinicId=result.clinic_id;actorRole=result.role;return result;
   }catch(error){if(error instanceof IntegrationError)throw error;check(g);fail('connection_failed',write?'Resultado ainda não confirmado. Confira a gravação ou reenvie a mesma operação.':'Não foi possível consultar a clínica. Tente novamente.',{uncertain:write});}
   finally{clearTimeout(timer);controllers.delete(controller);}
  }

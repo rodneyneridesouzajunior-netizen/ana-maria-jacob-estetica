@@ -10,6 +10,23 @@ export function questionField(q,value=''){
  const field=options?`<select name="${e(name)}"><option value="">Selecione</option>${options.map(v=>`<option ${v===value?'selected':''}>${e(v)}</option>`).join('')}</select>`:q.type==='long'?`<textarea name="${e(name)}" maxlength="10000">${e(value)}</textarea>`:`<input name="${e(name)}" type="${q.type==='date'?'date':q.type==='phone'?'tel':q.type==='scale'?'number':'text'}" value="${e(value)}" ${q.type==='scale'?`min="${q.min}" max="${q.max}" step="1"`:q.type==='number'?'inputmode="decimal"':''} maxlength="10000">`;
  return `<label class="field" data-question="${e(q.id)}">${e(q.label)}${q.required?' · obrigatória':''}${field}</label>`;
 }
+export function applyDocumentPageBrand(doc,pb){
+ if(!doc||!pb)return;
+ const isRayane=pb.id==='prof-rayane-morais'||/rayane/i.test(pb.name||'')||/rayane/i.test(pb.brandName||'');
+ if(doc.body){if(isRayane)doc.body.dataset.brandTheme='rayane';else delete doc.body.dataset.brandTheme;}
+ const brandLabel=pb.brandName||pb.name||'Ana Maria Jacob';
+ if(pb.id&&pb.id!=='amj-principal')doc.title='Seu documento · '+brandLabel;
+ const headerImg=doc.querySelector?.('header.brand img');
+ if(headerImg){
+  let localLogo=isRayane?'../assets/marca-rayane-morais-transparente-v1.png':'';
+  if(!localLogo&&pb.logoUrl){try{const u=new URL(pb.logoUrl,'https://anamariajacob.com.br');if(u.origin==='https://anamariajacob.com.br'&&u.pathname.startsWith('/assets/'))localLogo='..'+u.pathname;}catch{}}
+  if(localLogo){headerImg.src=localLogo;headerImg.alt=brandLabel;headerImg.removeAttribute('width');headerImg.removeAttribute('height');}
+ }
+ const footer=doc.querySelector?.('footer');
+ if(footer&&pb.id&&pb.id!=='amj-principal'){
+  footer.innerHTML=`Documento individual e confidencial · ${e(brandLabel)}${pb.councilCredential?' · '+e(pb.councilCredential):''}`;
+ }
+}
 export async function mountPatientDocument(host,{client}={}){
  let documentData,snapshotHash,confirmation,step=0,answers={},strokes=[],drawing=null,activePointer=null,busy=false,received=false,dirty=false;
  const feedback=(text,error=false)=>{const el=host.querySelector('[data-status]');if(el){el.textContent=text;el.className=error?'error':'status';}};
@@ -20,6 +37,7 @@ export async function mountPatientDocument(host,{client}={}){
  try{
   const result=await client.open();documentData=result.document;validateDocumentVersion(documentData?.snapshot);if(!['anamnese','termo','imagem'].includes(documentData.kind)||!result.confirmation?.version||!result.confirmation?.text||documentData.kind==='anamnese'&&!result.confirmation?.general_data_text||!/^[a-f0-9]{64}$/.test(result.snapshot_hash||''))throw Error('O documento não foi confirmado pela clínica.');
   snapshotHash=result.snapshot_hash;confirmation=result.confirmation;
+  applyDocumentPageBrand(host.ownerDocument,documentData.professionalBrand);
   if(result.status==='received'){completed(await client.receipt());return {dispose:clear};}
   if(result.status==='processing'){
    host.innerHTML='<section class="card"><h1>Seu envio está em conferência.</h1><p>Suas respostas e sua confirmação já foram recebidas. Conclua a geração da cópia original.</p><p data-status role="status" aria-live="polite"></p><div class="actions"><button type="button" data-resume>Concluir envio já confirmado</button><button type="button" class="secondary" data-receipt>Conferir recebimento</button></div></section>';host.setAttribute('aria-busy','false');
@@ -27,7 +45,8 @@ export async function mountPatientDocument(host,{client}={}){
    host.querySelector('[data-resume]').onclick=()=>void recover(true);host.querySelector('[data-receipt]').onclick=()=>void recover(false);return {dispose:clear};
   }
   const sections=documentSections(documentData.snapshot).filter(section=>section.questions.length),last=sections.length+1,pb=documentData.professionalBrand;
-  const brandHeader=pb?`<div class="brand-banner" style="padding:12px 16px;margin-bottom:14px;border:1px solid rgba(139,100,32,.28);border-radius:10px;background:#FAF4EA"><strong>${e(pb.brandName||pb.name)}</strong>${pb.councilCredential?`<div style="font-size:.88rem;opacity:.85">${e(pb.councilCredential)}${pb.taxId?' · '+e(pb.taxId):''}</div>`:''}</div>`:'';
+  const subParts=[pb?.legalName&&pb.legalName!==pb.name?pb.legalName:'',pb?.councilCredential||'',pb?.taxId?'CPF '+pb.taxId:'',pb?.instagram||''].filter(Boolean);
+  const brandHeader=pb?`<div class="brand-banner"><strong>${e(pb.brandName||pb.name)}</strong>${subParts.length?`<div class="brand-banner-sub">${e(subParts.join(' · '))}</div>`:''}</div>`:'';
   host.innerHTML=`${brandHeader}<h1>${e(documentData.title)}</h1><div class="meta"><span>${e(documentData.patientName)}${documentData.patientCpfMasked?' · CPF '+e(documentData.patientCpfMasked):''}</span><span class="pill">Versão ${e(documentData.templateVersion)}</span></div><p class="note">Leia com calma. Se algo não estiver claro, procure a profissional responsável antes de confirmar. Você pode interromper o preenchimento.</p><nav class="progress" aria-label="Etapas do documento"><button type="button" data-step="0">1. Leitura</button>${sections.map((s,i)=>`<button type="button" data-step="${i+1}">${i+2}. ${e(s.title)}</button>`).join('')}<button type="button" data-step="${last}">${last+1}. Revisão e assinatura</button></nav><form novalidate><section class="card" data-page="0">${textBlocks(documentData.snapshot)}</section>${sections.map((s,i)=>`<fieldset data-page="${i+1}" hidden><legend>${e(s.title)}</legend>${s.questions.map(q=>questionField(q)).join('')}</fieldset>`).join('')}<section class="card" data-page="${last}" hidden><h2>Confira suas respostas</h2><div data-review></div>${documentData.kind==='imagem'?`<label class="field">Finalidade de imagem<select name="image_use"><option value="">Escolha pessoalmente</option><option value="tratamento">Somente registro do tratamento</option><option value="publicacao">Autorizo publicação conforme este documento</option><option value="nao_autorizado">Não autorizo</option></select></label><p class="note">Sua escolha de imagem é independente do consentimento para o atendimento. Recusar divulgação não impede o cuidado.</p>`:''}<label class="field">Seu nome completo<input name="signer_name" autocomplete="name" maxlength="160"></label><p class="signature-label" id="signature-label">Desenhe sua assinatura com o dedo ou o mouse</p><canvas class="signature" width="1000" height="360" aria-labelledby="signature-label" tabindex="0"></canvas><div class="actions"><button class="secondary" type="button" data-clear>Limpar assinatura</button></div>${documentData.kind==='anamnese'?`<label class="check"><input type="checkbox" name="general_data_consent">${e(confirmation.general_data_text)}</label>`:''}<label class="check"><input type="checkbox" name="confirmed">${e(confirmation.text)}</label><p class="note">Assinatura eletrônica com validade jurídica (Lei 14.063/2020 e MP 2.200-2/2001): registra sua declaração, data/hora, evidência de rede e código criptográfico SHA-256 desta versão.</p></section><p data-status role="status" aria-live="polite"></p><div class="actions"><button type="button" class="secondary" data-prev>Anterior</button><button type="button" data-next>Continuar</button><button type="submit" data-submit hidden>Confirmar e enviar documento</button></div><div class="actions" data-recovery hidden><button type="button" class="secondary" data-receipt>Conferir recebimento</button><button type="button" data-retry>Reenviar o mesmo documento</button></div></form>`;
   host.setAttribute('aria-busy','false');const form=host.querySelector('form'),canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d');
   const capture=()=>{const f=new FormData(form);answers=Object.fromEntries(documentData.snapshot.questions.map(q=>[q.id,String(f.get('answer-'+q.id)||'')]));return f;};

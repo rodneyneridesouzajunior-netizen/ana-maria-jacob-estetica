@@ -36,9 +36,9 @@ export function createClinicalBridgeService({session,request,fetchImpl=globalThi
   if(!session?.requireReady||!session?.assertCurrent||!session?.subscribe)throw failure('session_required','O acesso individual precisa estar ativo.');
   if(request!==undefined&&typeof request!=='function')throw failure('invalid_transport','Transporte de consulta inválido.');
   if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw failure('invalid_timeout','Prazo da consulta inválido.');
-  let closed=false,generation=0,clinicId=null,pendingLink=null,linkBusy=false;
+  let closed=false,generation=0,clinicId=null,actorRole=null,pendingLink=null,linkBusy=false;
   const controllers=new Set();
-  const stop=()=>{closed=true;generation++;clinicId=null;pendingLink=null;linkBusy=false;for(const c of controllers)c.abort();controllers.clear();};
+  const stop=()=>{closed=true;generation++;clinicId=null;actorRole=null;pendingLink=null;linkBusy=false;for(const c of controllers)c.abort();controllers.clear();};
   const unsubscribe=session.subscribe(stop);
   const check=turn=>{if(closed||turn!==generation)throw failure('session_closed','O acesso mudou. A resposta foi descartada.');};
   const invalidate=code=>{stop();session.invalidate?.(code);};
@@ -72,9 +72,10 @@ export function createClinicalBridgeService({session,request,fetchImpl=globalThi
       }
       check(turn);await session.assertCurrent(auth);check(turn);
       if(timedOut)throw failure('timeout',write?'O resultado do vínculo não foi confirmado. Confira a gravação.':'A consulta demorou mais que o esperado. Tente atualizar.',{uncertain:write});
-      if(!plain(result)||result.ok===false||result.erro||result.auth_method!=='supabase_auth'||!['owner','professional'].includes(result.role)||endpoint==='app-workspace'&&(result.ok!==true||!uuid(result.clinic_id))){
+      if(!plain(result)||result.ok===false||result.erro||result.auth_method!=='supabase_auth'||!['owner','professional'].includes(result.role)||actorRole&&actorRole!==result.role||endpoint==='app-workspace'&&(result.ok!==true||!uuid(result.clinic_id))){
         invalidate('unexpected_auth_context');throw failure('unexpected_auth_context','O serviço não confirmou o acesso à clínica. Entre novamente.');
       }
+      actorRole=result.role;
       // The established CRM response does not expose a clinic ID. Its fixed
       // endpoint validates membership; do not invent that response field.
       if(endpoint==='app-workspace'){

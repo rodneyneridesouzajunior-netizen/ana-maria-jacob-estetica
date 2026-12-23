@@ -5,8 +5,8 @@ const definitive=new Set(['site_booking_invalid','site_booking_filters_invalid',
 
 export function createSiteBookingService({session,fetchImpl=globalThis.fetch,timeoutMs=15000,uuidFactory=()=>crypto.randomUUID()}={}){
  if(!session?.requireReady||!session?.assertCurrent||!session?.subscribe)throw failure('session_required','Entre com sua conta da clínica.');
- let closed=false,generation=0,pending=null,busy=false,clinic=null;const controllers=new Set();
- const stop=()=>{closed=true;generation++;pending=null;busy=false;for(const c of controllers)c.abort();controllers.clear();};
+ let closed=false,generation=0,pending=null,busy=false,clinic=null,actorRole=null;const controllers=new Set();
+ const stop=()=>{closed=true;generation++;pending=null;busy=false;clinic=null;actorRole=null;for(const c of controllers)c.abort();controllers.clear();};
  const unsubscribe=session.subscribe(stop),check=turn=>{if(closed||generation!==turn)throw failure('session_closed','Acesso encerrado. Entre novamente.');};
  async function call(action,payload={},write=false){
   const turn=generation;check(turn);const body=JSON.stringify({...structuredClone(payload),acao:action});let controller,timer,sent=false;
@@ -18,8 +18,8 @@ export function createSiteBookingService({session,fetchImpl=globalThis.fetch,tim
    let result;try{result=await response.json();}catch{throw failure('invalid_response','Não foi possível confirmar o resultado. Confira a gravação.',{uncertain:write});}
    check(turn);await session.assertCurrent(auth);check(turn);
    if(!response.ok||result.ok===false){const rejected=result.ok===false&&definitive.has(result.codigo)&&[404,409,413,422].includes(response.status);throw failure(result.codigo||'backend_unavailable',rejected&&typeof result.erro==='string'?result.erro:'Não foi possível confirmar o resultado. Confira a gravação antes de repetir.',{uncertain:write&&!rejected,rejected});}
-   if(result.ok!==true||result.auth_method!=='supabase_auth'||result.role!=='owner'||!uuid(result.clinic_id)||clinic&&clinic!==result.clinic_id)throw failure('invalid_auth_context','A resposta não confirmou o contexto da clínica.',{uncertain:write});
-   clinic=result.clinic_id;return result;
+   if(result.ok!==true||result.auth_method!=='supabase_auth'||!['owner','professional'].includes(result.role)||actorRole&&actorRole!==result.role||!uuid(result.clinic_id)||clinic&&clinic!==result.clinic_id)throw failure('invalid_auth_context','A resposta não confirmou o contexto da clínica.',{uncertain:write});
+   clinic=result.clinic_id;actorRole=result.role;return result;
   }catch(error){check(turn);if(error.code)throw error;throw failure('connection_failed',write&&sent?'A conexão caiu antes da confirmação. Confira a gravação antes de repetir.':'Não foi possível consultar os pedidos.',{uncertain:write&&sent});}
   finally{clearTimeout(timer);if(controller)controllers.delete(controller);}
  }

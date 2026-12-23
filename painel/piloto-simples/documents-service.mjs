@@ -15,10 +15,10 @@ export function safeDocumentURL(raw,{publicPage=false}={}){
  * confirms it. An ambiguous timeout must never create a second emission. */
 export function createDocumentsService({session,fetchImpl=globalThis.fetch,timeoutMs=25000,uuidFactory=()=>crypto.randomUUID()}={}){
  if(!session?.requireReady||!session?.assertCurrent||!session?.subscribe)throw Error('Sessão da clínica obrigatória.');
- let closed=false,generation=0,clinicId=null,pending=null,busy=false;
+ let closed=false,generation=0,clinicId=null,actorRole=null,pending=null,busy=false;
  const controllers=new Set();
  const check=g=>{if(closed||g!==generation)throw fail('session_closed','A sessão mudou. Entre novamente.');};
- const stop=()=>{closed=true;generation++;pending=null;for(const c of controllers)c.abort();controllers.clear();};
+ const stop=()=>{closed=true;generation++;clinicId=null;actorRole=null;pending=null;for(const c of controllers)c.abort();controllers.clear();};
  const unsubscribe=session.subscribe(stop);
  async function call(action,data,write=false){
   const g=generation;check(g);const body=JSON.stringify({acao:action,...copy(data)}),auth=await session.requireReady();check(g);
@@ -35,8 +35,8 @@ export function createDocumentsService({session,fetchImpl=globalThis.fetch,timeo
     const known=result?.ok===false&&typeof result.codigo==='string'&&[404,409,422].includes(response.status);
     const error=fail(result?.codigo||'server_error',known&&typeof result.erro==='string'?result.erro:'Não foi possível confirmar a operação. Tente novamente.',write&&!known);error.definitive=known;throw error;
    }
-   if(result.auth_method!=='supabase_auth'||result.role!=='owner'||!uuid(result.clinic_id)||clinicId&&clinicId!==result.clinic_id){stop();throw fail('context_changed','A clínica não foi confirmada. Entre novamente.');}
-   clinicId=result.clinic_id;return result;
+   if(result.auth_method!=='supabase_auth'||!['owner','professional'].includes(result.role)||actorRole&&actorRole!==result.role||!uuid(result.clinic_id)||clinicId&&clinicId!==result.clinic_id){stop();throw fail('context_changed','A clínica não foi confirmada. Entre novamente.');}
+   clinicId=result.clinic_id;actorRole=result.role;return result;
   }catch(error){check(g);if(error.code)throw error;throw fail('connection_failed','A conexão caiu. Preserve esta janela e reenvie a mesma operação.',write);}
   finally{clearTimeout(timer);controllers.delete(controller);}
  }

@@ -1,6 +1,8 @@
 import {escapeHTML as esc,featureDialog,downloadFile} from './feature-ui.mjs';
 import {isConnected} from './runtime-store.mjs';
 import {visitProcedureSnapshots} from './operations-domain.mjs';
+import {professionalBrand,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
+const formatPhoneBR=raw=>{const d=String(raw||'').replace(/\D/g,''),local=d.startsWith('55')&&d.length>=12?d.slice(2):d;return local.length===11?`(${local.slice(0,2)}) ${local.slice(2,7)}-${local.slice(7)}`:local.length===10?`(${local.slice(0,2)}) ${local.slice(2,6)}-${local.slice(6)}`:String(raw||'').trim();};
 
 export const PASSPORT_TITLE='Certificado de Aplicação & Cuidados Pós-Procedimento';
 export const OFFICIAL_PROFESSIONAL='Ana Maria Costa Jacob Neri · Farmacêutica · CRF/MG 40880';
@@ -172,17 +174,21 @@ export function buildPatientPassportData(state,{patientId,visitId,connected=isCo
  const appointment=rows(state?.appointments).find(a=>a.id===visit.appointmentId&&a.patientId===patient.id);
  const profRecord=rows(state?.clinic?.professionals).find(p=>p.id===(visit.professionalId||appointment?.professionalId));
  const profFold=fold(profRecord?.name||'');
+ const pb=professionalBrand(state,profRecord?.id||visit.professionalId||patient.professionalId||DEFAULT_PROFESSIONAL_ID);
+ const isRayane=pb.id==='prof-rayane-morais'||/rayane/i.test(pb.name||'');
  const professionalLabel=!profRecord?.name||profFold.includes('ana maria')
   ?OFFICIAL_PROFESSIONAL
-  :`${profRecord.name.trim()} · Resp. Técnica: ${OFFICIAL_PROFESSIONAL}`;
+  :[pb.name,pb.legalName&&pb.legalName!==pb.name?pb.legalName:'',pb.councilCredential].filter(Boolean).join(' · ')||`${profRecord.name.trim()} · Resp. Técnica: ${OFFICIAL_PROFESSIONAL}`;
  const products=resolveTraceabilityRows(state,visit);
  const careGuides=resolvePostProcedureCareGuides(procedures,procedureLabel);
  const expectedReturn=resolveExpectedReturn(state,patient,visit);
- const clinicName=String(state?.clinic?.name||'Ana Maria Jacob').trim()||'Ana Maria Jacob';
+ const clinicName=isRayane?(pb.brandName||pb.name):String(state?.clinic?.name||'Ana Maria Jacob').trim()||'Ana Maria Jacob';
  return{
   title:PASSPORT_TITLE,
   connected:Boolean(connected),
   clinicName,
+  isRayane,
+  professionalBrand:pb,
   patientName:String(patient.name||'Paciente').trim(),
   visitId:visit.id,
   visitDate:visit.date,
@@ -260,10 +266,10 @@ export function renderPatientPassportBody(data){
   </section>
   <div class="amj-passport-footer-grid">
    <section class="amj-passport-box"><span>Revisão e Retorno</span>${returnCopy}</section>
-   <section class="amj-passport-box"><span>Contato da Clínica</span><strong>${esc(data.clinicName)} · Estética Avançada</strong><p>anamariajacob.com.br<br>Atendimento e acompanhamento pós-procedimento pelos canais oficiais da clínica.</p></section>
+   <section class="amj-passport-box"><span>Contato Profissional</span><strong>${esc(data.isRayane?data.clinicName:`${data.clinicName} · Estética Avançada`)}</strong><p>${data.isRayane?esc([data.professionalBrand?.whatsapp?'WhatsApp '+formatPhoneBR(data.professionalBrand.whatsapp):'',data.professionalBrand?.instagram||''].filter(Boolean).join(' · ')||'Atendimento e acompanhamento pós-procedimento pelos canais oficiais.'):'anamariajacob.com.br<br>Atendimento e acompanhamento pós-procedimento pelos canais oficiais da clínica.'}</p></section>
   </div>
   <footer class="amj-passport-sign">
-   <div><strong>${esc(OFFICIAL_PROFESSIONAL)}</strong><span>Responsável Técnica · Estética Avançada</span></div>
+   <div><strong>${esc(data.isRayane?data.professionalLabel:OFFICIAL_PROFESSIONAL)}</strong><span>${esc(data.isRayane?(data.professionalBrand?.specialty||'Responsável pelo Atendimento · Estética Avançada'):'Responsável Técnica · Estética Avançada')}</span></div>
    <div><span>Emitido em ${esc(data.visitDateShort)}</span></div>
   </footer>
  </div>`;
@@ -271,7 +277,8 @@ export function renderPatientPassportBody(data){
 
 export function renderPatientPassportHTML(state,options={}){
  const data=state&&state.title===PASSPORT_TITLE&&Array.isArray(state.careGuides)?state:buildPatientPassportData(state,options);
- const logo=esc(new URL('./assets/logo.png',import.meta.url).href);
+ const isRayane=Boolean(data.isRayane);
+ const logo=esc(new URL(isRayane?'./assets/logo-rayane.png':'./assets/logo.png',import.meta.url).href);
  const font=esc(new URL('./assets/Poppins-Regular.ttf',import.meta.url).href);
  const serif=esc(new URL('./assets/CormorantGaramond.ttf',import.meta.url).href);
  const body=renderPatientPassportBody(data);
@@ -283,19 +290,19 @@ export function renderPatientPassportHTML(state,options={}){
  @font-face{font-family:Cormorant;src:url("${serif}") format("truetype");font-display:swap}
  *{box-sizing:border-box}
  body{font:13.5px/1.7 Poppins,"Segoe UI",sans-serif;color:#32251f;background:#faf7f2;margin:0;padding:24px}
- .passport-sheet{width:100%;max-width:820px;margin:0 auto;padding:34px 38px;background:#fffdf9;border:1px solid #e5d8c5;border-top:4px solid #c5a059;border-radius:20px;box-shadow:0 10px 36px rgba(50,37,31,.06)}
+ .passport-sheet{width:100%;max-width:820px;margin:0 auto;padding:34px 38px;background:#fffdf9;border:1px solid #e5d8c5;border-top:4px solid ${isRayane?'#8c6245':'#c5a059'};border-radius:20px;box-shadow:0 10px 36px rgba(50,37,31,.06)}
  .passport-header{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-bottom:20px;margin-bottom:18px;border-bottom:1px solid #e5d8c7}
- .passport-brand{position:relative;display:block;overflow:hidden;aspect-ratio:1.52;width:176px;max-width:100%;flex:none}
- .passport-brand img{position:absolute;width:142%;max-width:none;height:auto;left:-22%;top:-13%;margin:0}
+ .passport-brand{position:relative;display:block;overflow:hidden;aspect-ratio:${isRayane?'2.06':'1.52'};width:${isRayane?'210px':'176px'};max-width:100%;flex:none}
+ .passport-brand img{${isRayane?'width:100%;height:100%;object-fit:contain;display:block':'position:absolute;width:142%;max-width:none;height:auto;left:-22%;top:-13%;margin:0'}}
  .passport-heading{min-width:0;flex:1}
  .passport-heading h1{font-family:Cormorant,Georgia,serif;font-size:clamp(26px,3.8vw,34px);font-weight:600;line-height:1.15;letter-spacing:-.02em;margin:0;color:#32251f}
  .passport-note{margin:20px 0 0;padding:12px 15px;border-radius:10px;background:#f7f0e2;border:1px solid #e4d4b6;color:#6c4f1c;font-size:11.5px;line-height:1.6}
  .print-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
  #print{font:600 14px/1.4 Poppins,"Segoe UI",sans-serif;min-height:46px;padding:11px 22px;border:1px solid #32251f;border-radius:12px;background:#32251f;color:#fffdf9;cursor:pointer}
  #print:focus-visible{outline:3px solid #8b6420;outline-offset:3px}
- @media(max-width:600px){body{padding:12px}.passport-sheet{padding:22px 18px;border-radius:16px}.passport-brand{width:148px}.print-actions #print{width:100%}}
- @media print{@page{size:A4;margin:11mm}body{background:#fff;padding:0;font-size:11.5px}.passport-sheet{max-width:none;padding:0;border:0;border-top:3px solid #c5a059;padding-top:10px;border-radius:0;box-shadow:none}.print-actions{display:none!important}.passport-note{background:#fff;border-color:#c5a059}thead{display:table-header-group}tr,img{break-inside:avoid}}
- </style></head><body><main class="passport-sheet"><header class="passport-header"><span class="passport-brand"><img src="${logo}" width="1672" height="941" alt="Ana Maria Jacob — Estética Avançada"></span><div class="passport-heading"><h1>${esc(PASSPORT_TITLE)}</h1></div></header>${body}<p class="passport-note">${esc(legalNote)}</p><div class="print-actions"><button id="print" type="button">Imprimir / salvar PDF</button></div></main></body></html>`;
+ @media(max-width:600px){body{padding:12px}.passport-sheet{padding:22px 18px;border-radius:16px}.passport-brand{width:${isRayane?'172px':'148px'}}.print-actions #print{width:100%}}
+ @media print{@page{size:A4;margin:11mm}body{background:#fff;padding:0;font-size:11.5px}.passport-sheet{max-width:none;padding:0;border:0;border-top:3px solid ${isRayane?'#8c6245':'#c5a059'};padding-top:10px;border-radius:0;box-shadow:none}.print-actions{display:none!important}.passport-note{background:#fff;border-color:${isRayane?'#8c6245':'#c5a059'}}thead{display:table-header-group}tr,img{break-inside:avoid}}
+ </style></head><body><main class="passport-sheet"><header class="passport-header"><span class="passport-brand"><img src="${logo}" alt="${esc(isRayane?(data.professionalBrand?.brandName||'Dra. Rayane Morais'):'Ana Maria Jacob — Estética Avançada')}"></span><div class="passport-heading"><h1>${esc(PASSPORT_TITLE)}</h1></div></header>${body}<p class="passport-note">${esc(legalNote)}</p><div class="print-actions"><button id="print" type="button">Imprimir / salvar PDF</button></div></main></body></html>`;
 }
 
 export function openPatientPassportPrint(state,options={}){

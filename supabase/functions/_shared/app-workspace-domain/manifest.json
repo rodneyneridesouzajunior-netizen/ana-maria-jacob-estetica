@@ -4,14 +4,14 @@
   "files": [
     {
       "name": "operations-domain.mjs",
-      "sourceSha256": "e15bc27314bdd665bb01b54d6f12e3492962f6c50963d06f83fe652aa93369cd",
-      "generatedSha256": "eb4f789509953acbb4fadabdd80fabf5b5304dbab5f74dd2530a7923f18b7acf",
+      "sourceSha256": "f5cd2de2e535a8ce1f17c2f9a89c64b931c62297252c30a3961456a77dc95a25",
+      "generatedSha256": "9c1096ba61c91bed53a976de9544ca8b116eeb298b663d2725e6db033d9b222b",
       "mode": "exact-copy"
     },
     {
       "name": "clinic-domain.mjs",
-      "sourceSha256": "094b549814ff90fd37f875225c5243e353342237ea7eae0c8b852e8e53e6d527",
-      "generatedSha256": "59aa403dbb7a75a3449f65f4b82578e0f5db52eb0ccdc98e0bd87fdb5f64946c",
+      "sourceSha256": "28ec00f23f1e8c6e0f0fc6ac15c33dd82267e6f0434b058c463a9697de0427b8",
+      "generatedSha256": "394d93f4fdbf58b9c281088f66a122539350f9dc436556d5c5dc63a451ea17fe",
       "mode": "exact-copy"
     },
     {
@@ -52,8 +52,8 @@
     },
     {
       "name": "domain.mjs",
-      "sourceSha256": "76ca10c2332468d325d817d238ffa5277b9e463c71e48b1de9ca60d03ecbe0b4",
-      "generatedSha256": "59a99d9834f37cfeea9c65336eb62fa46f54c635b14046eebead134876248bd8",
+      "sourceSha256": "5e6d2bd8638ab405506f90ae8400ae43ce31c622a2ef339b8542cc79d41d6ea5",
+      "generatedSha256": "bd5167f740e1010f6ba1966ad71d8fbd7e91fe2ae2d93113a56362edb4068aa5",
       "mode": "pure-prefix"
     },
     {
@@ -70,8 +70,8 @@
     },
     {
       "name": "backup.mjs",
-      "sourceSha256": "c40a5a542b41b6519ac6aa45f854ed6d4fff597ab0d27859372cd0a61a1d96d2",
-      "generatedSha256": "31de8ce09596693e154517bd6925f6f30f5913c4eac4be04e60c8f23e2cff658",
+      "sourceSha256": "45e31d56c4578168972a5f143692547fba4ed33e6c9f2fcc4a00f0796fff2f1e",
+      "generatedSha256": "fbe64b13faf8d81be9d9d1af19eb7d53d8ee99c4c9ffdc349a546b48b5edae4c",
       "mode": "pure-prefix"
     }
   ]

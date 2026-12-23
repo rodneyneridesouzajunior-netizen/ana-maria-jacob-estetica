@@ -18,6 +18,33 @@ export function requireAdultBirthDate(value,now=new Date()){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now)),part=k=>Number(parts.find(p=>p.type===k).value),[year,month,day]=value.split('-').map(Number),age=part('year')-year-(part('month')<month||part('month')===month&&part('day')<day?1:0);
  if(age<18)reject('custom_adult_required','Este fluxo exige paciente com 18 anos ou mais. Para menores, a clínica deve conferir o representante e realizar o atendimento pelo fluxo presencial adequado.');return value;
 }
+function formatBrPhone(raw){
+ const d=String(raw||'').replace(/\D/g,'');
+ const local=d.length>=12&&d.startsWith('55')?d.slice(2):d;
+ if(local.length===11)return `(${local.slice(0,2)}) ${local.slice(2,7)}-${local.slice(7)}`;
+ if(local.length===10)return `(${local.slice(0,2)}) ${local.slice(2,6)}-${local.slice(6)}`;
+ return '';
+}
+function adaptSnapshotForBrand(rawSnapshot,cleanBrand){
+ const snap=structuredClone(rawSnapshot);
+ if(!cleanBrand||cleanBrand.id==='amj-principal')return snap;
+ const cleanCouncil=String(cleanBrand.councilCredential||'').replace(/\s*·\s*/g,' - ').trim();
+ const fullLabel=[cleanBrand.legalName||cleanBrand.name,cleanCouncil].filter(Boolean).join(', ');
+ const phone=formatBrPhone(cleanBrand.whatsapp);
+ const rewrite=text=>{
+  if(typeof text!=='string'||!text)return text;
+  let out=text
+   .replace(/Ana Maria Costa Jacob\s*(?:,|·|-)\s*(?:Farmacêutica\s*(?:Esteta)?\s*(?:·|-|,)?\s*)?CRF\/MG\s*40\.?880/gi,fullLabel)
+   .replace(/Ana Maria Jacob\s*(?:,|·|-)\s*(?:Farmacêutica\s*(?:Esteta)?\s*(?:·|-|,)?\s*)?CRF\/MG\s*40\.?880/gi,fullLabel)
+   .replace(/Ana Maria Costa Jacob/g,cleanBrand.legalName||cleanBrand.name)
+   .replace(/CRF\/MG\s*40\.?880/gi,cleanCouncil||cleanBrand.name);
+  if(phone)out=out.replace(/\(31\)\s*99584-4803/g,phone);
+  return out;
+ };
+ if(typeof snap.body==='string')snap.body=rewrite(snap.body);
+ if(Array.isArray(snap.blocks))snap.blocks=snap.blocks.map(b=>({...b,body:rewrite(b.body)}));
+ return snap;
+}
 export function issueSnapshot(document,patient,visit,{now=new Date(),professionalBrand=null}={}){
  if(!plain(document)||!identifier(document.id)||!identifier(document.templateId)||!['anamnese','termo','imagem'].includes(document.kind)||document.status!=='rascunho'||document.patientId!==patient?.id||document.visitId!==visit?.id||visit.patientId!==patient.id)reject('custom_binding_invalid','Confira o documento, a paciente e a consulta.');
  if(visit.lockedAt||['concluido','cancelado'].includes(visit.status))reject('custom_visit_locked','A consulta está encerrada. Preserve seus originais.',409);
@@ -30,13 +57,18 @@ export function issueSnapshot(document,patient,visit,{now=new Date(),professiona
  const cleanBrand=plain(professionalBrand)?{
   id:String(professionalBrand.id||'amj-principal').slice(0,120),
   name:String(professionalBrand.name||'Ana Maria Jacob').slice(0,120),
+  ...(professionalBrand.legalName?{legalName:String(professionalBrand.legalName).slice(0,160)}:{}),
+  ...(professionalBrand.specialty?{specialty:String(professionalBrand.specialty).slice(0,220)}:{}),
   brandName:String(professionalBrand.brandName||professionalBrand.name||'Ana Maria Jacob').slice(0,140),
   councilCredential:String(professionalBrand.councilCredential||'').slice(0,80),
   taxId:String(professionalBrand.taxId||'').slice(0,32),
+  ...(professionalBrand.pixKey?{pixKey:String(professionalBrand.pixKey).slice(0,140)}:{}),
   logoUrl:String(professionalBrand.logoUrl||'').slice(0,400),
   whatsapp:String(professionalBrand.whatsapp||'').slice(0,30),
+  ...(professionalBrand.instagram?{instagram:String(professionalBrand.instagram).slice(0,60)}:{}),
  }:null;
- return{document_id:document.id,template_id:document.templateId,template_version:document.templateVersion,kind:document.kind,title:document.snapshot.title,patient_id:patient.id,visit_id:visit.id,identity,snapshot:structuredClone(document.snapshot),confirmation:{version:CONFIRMATION.version,renderer_version:'2026-10-16-v2',text:CONFIRMATION.text,...(document.kind==='anamnese'?{general_data_text:CONFIRMATION.general_data_text}:{}),...(cleanBrand?{professional_brand:cleanBrand}:{})}};
+ const snapshot=adaptSnapshotForBrand(document.snapshot,cleanBrand);
+ return{document_id:document.id,template_id:document.templateId,template_version:document.templateVersion,kind:document.kind,title:snapshot.title,patient_id:patient.id,visit_id:visit.id,identity,snapshot,confirmation:{version:CONFIRMATION.version,renderer_version:'2026-10-16-v2',text:CONFIRMATION.text,...(document.kind==='anamnese'?{general_data_text:CONFIRMATION.general_data_text}:{}),...(cleanBrand?{professional_brand:cleanBrand}:{})}};
 }
 export async function capability(issue,secret){
  if(!secret||!uuid(issue.id)||!uuid(issue.clinic_id)||!uuid(issue.token_nonce))reject('custom_configuration_unavailable','O link individual está temporariamente indisponível.',503);

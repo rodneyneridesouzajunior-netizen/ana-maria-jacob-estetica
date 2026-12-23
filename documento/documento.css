@@ -11,6 +11,13 @@ button{cursor:pointer}
 .brand{text-align:center;padding:28px 20px 10px}
 .brand img{width:225px;max-width:78vw;height:auto}
 .brand p{font-size:10px;letter-spacing:.22em;color:var(--gold);margin:4px 0 0;font-weight:600}
+.brand-banner{padding:14px 18px;margin-bottom:16px;border:1px solid rgba(139,100,32,.28);border-radius:14px;background:#faf4ea;color:#32251f}
+.brand-banner strong{display:block;font-size:15px;letter-spacing:.01em}
+.brand-banner-sub{font-size:13px;color:#5c4a3e;margin-top:3px}
+body[data-brand-theme="rayane"]{--gold:#8c6245;--gold-line:#8c6245;--rose-deep:#9c4b52;--rose-soft:#f7d1d1;--ivory:#fffaf0}
+body[data-brand-theme="rayane"] .brand-banner{border-color:rgba(140,98,69,.38);background:linear-gradient(135deg,#fffdf8 0%,#f8ebc0 62%,#f7d1d1 100%);color:#3b2416}
+body[data-brand-theme="rayane"] .brand-banner strong{color:#8c6245}
+body[data-brand-theme="rayane"] .brand-banner-sub{color:#5e3b28}
 main{width:min(860px,100%);margin:0 auto;padding:20px 24px 54px}
 h1,h2{font-family:AMJSerif,Georgia,serif;font-weight:500;color:var(--ink)}
 h1{font-size:clamp(30px,5.2vw,44px);letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}

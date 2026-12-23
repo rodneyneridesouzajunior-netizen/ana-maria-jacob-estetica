@@ -3,7 +3,7 @@ import {emptyState,validateTransition,stable,hash,uuid,validId,fail,WorkspaceErr
 import {CLINICAL_ACTIONS,createClinicalBridge} from './clinical-bridge.mjs';
 import {SITE_BOOKING_ACTIONS,createSiteBooking} from './site-booking.mjs';
 import {CLINICAL_COMPLETION_ACTIONS,createClinicalCompletion} from './clinical-completion.mjs';
-import {CLINICAL_SETTINGS_ACTIONS,createClinicalSettings} from './clinical-settings.mjs';
+import {CLINICAL_SETTINGS_ACTIONS,createClinicalSettings,isWorkspaceSystemAdmin} from './clinical-settings.mjs';
 import {CUSTOM_DOCUMENT_ACTIONS,createCustomDocuments} from './custom-documents.mjs';
 import {CustomDocumentError} from '../_shared/custom-documents.mjs';
 const ORIGINS=new Set(['https://anamariajacob.com.br','https://www.anamariajacob.com.br','http://127.0.0.1:8765','http://localhost:8765','http://127.0.0.1:8766','http://localhost:8766']);
@@ -12,7 +12,6 @@ const revision=n=>Number.isSafeInteger(n)&&n>=0;
 async function limited(req,max){if(Number(req.headers.get('content-length')||0)>max)fail('body_too_large','Envio acima do limite.',413);const reader=req.body?.getReader(),chunks=[];let length=0;if(!reader)return new Uint8Array();while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>max){await reader.cancel();fail('body_too_large','Envio acima do limite.',413);}chunks.push(value);}const result=new Uint8Array(length);let offset=0;for(const part of chunks){result.set(part,offset);offset+=part.length;}return result;}
 function publicPhoto(p){if(!p)return null;const {original_path,preview_path,status,...safe}=p;return safe;}
 function workspace(row,state){return {schema:1,revision:row?.revision||0,state:row?.state||state,state_hash:row?.state_hash||null,updated_at:row?.updated_at||row?.created_at||null};}
-const SYSTEM_ADMIN_USER_ID='c069aff2-9b81-408d-8dfe-3411f9c9419b';
 const ALLOWED_WORKSPACE_ROLES=new Set(['owner','professional']);
 export function createWorkspaceHandler({authenticate,authorize,repository,now=()=>new Date().toISOString()}){
  const clinical=createClinicalBridge({repository,authorize});
@@ -27,7 +26,7 @@ export function createWorkspaceHandler({authenticate,authorize,repository,now=()
    if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
    if(req.method!=='POST')fail('method_not_allowed','Use POST.',405);
    ctx=await authenticate(req);if(ctx.authMethod!=='supabase_auth'||!ALLOWED_WORKSPACE_ROLES.has(ctx.role)||ctx.aal!=='aal2'||!uuid(ctx.clinicId)||!uuid(ctx.userId)||!uuid(ctx.sessionId))fail('owner_mfa_required','Entre com uma conta autorizada da clínica e confirme o autenticador.',403);
-   const isSystemAdmin=ctx.userId===SYSTEM_ADMIN_USER_ID;
+   const isSystemAdmin=isWorkspaceSystemAdmin(ctx);
    const fields={ok:true,auth_method:'supabase_auth',role:ctx.role,actor_id:ctx.userId,actor_name:ctx.displayName||null,is_system_admin:isSystemAdmin,clinic_id:ctx.clinicId};
    const multipart=(req.headers.get('content-type')||'').startsWith('multipart/form-data');
    const bytes=await limited(req,multipart?11*1024*1024:5*1024*1024);let p;
@@ -38,7 +37,7 @@ export function createWorkspaceHandler({authenticate,authorize,repository,now=()
    if(SITE_BOOKING_ACTIONS.includes(action))return response({...fields,...await siteBooking(p,ctx,req)});
    if(CLINICAL_COMPLETION_ACTIONS.includes(action))return response({...fields,...await completion(p,ctx,req)});
    if(CLINICAL_SETTINGS_ACTIONS.includes(action)){
-    if(ctx.role!=='owner'&&!isSystemAdmin)fail('system_admin_required','Apenas o administrador do sistema (Neri) pode alterar configurações clínicas estruturais.',403);
+    if(!['listar_configuracao_clinica','status_configuracao_clinica'].includes(action)&&!isSystemAdmin)fail('system_admin_required','Apenas o administrador do sistema (Neri) pode alterar configurações clínicas estruturais.',403);
     return response({...fields,...await settings(p,ctx,req)});
    }
    if(CLINICAL_ACTIONS.includes(action))return response({...fields,...await clinical(p,ctx,req)});
@@ -64,7 +63,7 @@ export function createWorkspaceHandler({authenticate,authorize,repository,now=()
     const fingerprint=await hash(stable({expected_revision:expected,state:p.state})),prior=await repository.operation(ctx.clinicId,operationId);
     if(prior){if(prior.kind!=='commit'||prior.fingerprint!==fingerprint)fail('operation_reused','Esta operação já foi usada com outros dados.',409);const saved=await repository.version(ctx.clinicId,prior.revision);return response({...fields,workspace:workspace(saved),operation:{id:operationId,status:'committed',revision:prior.revision,replayed:true}});}
     const [row,photos]=await Promise.all([repository.load(ctx.clinicId),repository.photos(ctx.clinicId)]),old=row?.state||emptyState();if((row?.revision||0)!==expected)fail('revision_conflict','Outra alteração foi salva. Mantenha o rascunho e confira a versão atual.',409);
-    if(ctx.role==='professional'&&stable(old.clinic||{})!==stable(p.state.clinic||{})){
+    if(!isSystemAdmin&&stable(old.clinic||{})!==stable(p.state.clinic||{})){
      const allowBlocksOnly=stable({...(old.clinic||{}),blocks:null,readAlerts:null})===stable({...(p.state.clinic||{}),blocks:null,readAlerts:null});
      if(!allowBlocksOnly)fail('system_admin_required','Apenas o administrador do sistema (Neri) pode alterar configurações estruturais da clínica.',403);
     }
