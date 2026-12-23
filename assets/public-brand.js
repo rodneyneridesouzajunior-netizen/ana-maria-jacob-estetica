@@ -1,7 +1,7 @@
 /* ============================================================
    Multi-Marca Pública (Dra. Ana Maria Jacob & Dra. Rayane Morais)
-   Adapta dinamicamente /anamnese/, /fichas/, /impressao/ e /agendar/
-   conforme ?prof=rayane ou ?prof=ana, sem quebrar CSP nem hashes.
+   Adapta dinamicamente /, /tratamentos/, /anamnese/, /fichas/, /impressao/ e /agendar/
+   conforme ?prof=rayane ou ?prof=ana, mantendo 100% da jornada dentro da marca certa.
    ============================================================ */
 (() => {
   'use strict';
@@ -18,16 +18,22 @@
       roleCouncil: 'Farmacêutica · CRF/MG 40880',
       whatsapp: '5531995844803',
       whatsappDisplay: '(31) 99584-4803',
+      email: 'contato@anamariajacob.com.br',
       instagramHandle: '@anamariajacob',
       instagramUrl: 'https://www.instagram.com/anamariajacob/',
+      homePath: '/',
+      aboutHref: '/#ana',
+      aboutLabel: 'A Ana',
       hours: 'Segunda a sexta, das 8h às 18h',
       logoRel: '../assets/marca-amj-transparente-1672.png',
       logoAbs: '/assets/marca-amj-transparente-1672.png',
       headerMarkAbs: '/assets/amj-marca-secundaria-20261104.png',
       logoW: 1672,
       logoH: 941,
-      accent: '#B08A3E',
-      line: '#E7D8BE',
+      accent: '#8B6420',
+      formAccent: '#B08A3E',
+      line: '#E5D8C7',
+      formLine: '#E7D8BE',
       senderLabel: 'da clínica Dra. Ana Maria Jacob',
     }),
     rayane: Object.freeze({
@@ -41,8 +47,12 @@
       roleCouncil: 'Enfermeira Esteta · COREN/MG 503.414',
       whatsapp: '5531995179545',
       whatsappDisplay: '(31) 99517-9545',
+      email: 'rayanekamila@gmail.com',
       instagramHandle: '@rayanemoraisestetica',
       instagramUrl: 'https://www.instagram.com/rayanemoraisestetica/',
+      homePath: '/rayane/',
+      aboutHref: '/rayane/#rayane',
+      aboutLabel: 'A Dra. Rayane',
       hours: 'Segunda a sexta, das 8h às 13h e das 17h às 21h',
       logoRel: '../assets/marca-rayane-morais-transparente-v1.png',
       logoAbs: '/assets/marca-rayane-morais-transparente-v1.png',
@@ -50,7 +60,9 @@
       logoW: 1519,
       logoH: 735,
       accent: '#8C6245',
+      formAccent: '#8C6245',
       line: '#E4D2BC',
+      formLine: '#E4D2BC',
       senderLabel: 'do atendimento da Dra. Rayane Morais',
     }),
   });
@@ -73,11 +85,12 @@
   }
 
   function withProfParam(href, slug) {
-    if (!href || slug !== 'rayane') return href;
+    if (!href) return href;
     try {
       const u = new URL(href, 'https://anamariajacob.com.br');
       if (u.origin !== 'https://anamariajacob.com.br') return href;
-      u.searchParams.set('prof', 'rayane');
+      if (slug === 'rayane') u.searchParams.set('prof', 'rayane');
+      else u.searchParams.delete('prof');
       return href.startsWith('http') ? u.href : (u.pathname + u.search + u.hash);
     } catch (_) {
       return href;
@@ -86,6 +99,20 @@
 
   let activeSlug = detectBrandSlug(document.URL);
   let fetchWrapped = false;
+
+  // Se alguém abrir https://anamariajacob.com.br/?prof=rayane, leva direto ao site oficial /rayane/
+  try {
+    const cur = new URL(document.URL);
+    if (activeSlug === 'rayane' && (cur.pathname === '/' || cur.pathname === '/index.html')) {
+      cur.searchParams.delete('prof');
+      cur.searchParams.delete('profissional');
+      const qs = cur.searchParams.toString();
+      window.location.replace('/rayane/' + (qs ? ('?' + qs) : '') + (cur.hash || ''));
+      return;
+    }
+  } catch (_) {
+    /* ignora em ambiente de teste */
+  }
 
   function installAnamneseFetchInterceptor() {
     if (fetchWrapped || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
@@ -113,8 +140,8 @@
     const telaFim = document.getElementById('tela-fim');
     if (!marcaWrap || !telaFim) return false;
 
-    document.documentElement.style.setProperty('--dourado', brand.accent);
-    document.documentElement.style.setProperty('--linha', brand.line);
+    document.documentElement.style.setProperty('--dourado', brand.formAccent);
+    document.documentElement.style.setProperty('--linha', brand.formLine);
     document.title = 'Ficha de Anamnese — ' + brand.name;
 
     try {
@@ -161,14 +188,27 @@
   }
 
   function applyEditorialHeaderAndFooter(brand) {
+    document.documentElement.style.setProperty('--gold', brand.accent);
+    document.documentElement.style.setProperty('--line', brand.line);
+
     const headerBrand = document.querySelector('header.header a.brand');
     if (headerBrand) {
+      headerBrand.setAttribute('href', brand.homePath);
       headerBrand.setAttribute('aria-label', brand.name + ' — página inicial');
       const hImg = headerBrand.querySelector('img');
-      if (hImg && brand.slug === 'rayane') {
+      if (hImg) {
         hImg.src = brand.headerMarkAbs;
         hImg.alt = brand.name;
         hImg.style.objectFit = 'contain';
+        if (brand.slug === 'rayane') {
+          hImg.style.width = 'auto';
+          hImg.style.height = '52px';
+          hImg.style.maxWidth = '144px';
+        } else {
+          hImg.style.width = '';
+          hImg.style.height = '';
+          hImg.style.maxWidth = '';
+        }
       }
       const hSpan = headerBrand.querySelector('span');
       if (hSpan) {
@@ -176,12 +216,21 @@
       }
     }
 
+    const navAbout = document.querySelector('header.header nav a[href="/#ana"], header.header nav a[href="/rayane/#rayane"]');
+    if (navAbout) {
+      navAbout.setAttribute('href', brand.aboutHref);
+      navAbout.textContent = brand.aboutLabel;
+    }
+
     const footer = document.querySelector('footer.footer');
     if (footer) {
       const cols = footer.querySelectorAll(':scope > div');
       if (cols[0]) {
         const fn = cols[0].querySelector('.footer-name');
-        if (fn) fn.textContent = brand.name;
+        if (fn) {
+          fn.textContent = brand.name;
+          fn.setAttribute('href', brand.homePath);
+        }
         const ps = cols[0].querySelectorAll('p');
         if (ps[0]) ps[0].textContent = brand.roleCouncil;
         if (ps[2]) ps[2].innerHTML = brand.hours + '<br>Atendimento com hora marcada.';
@@ -196,19 +245,29 @@
           } else if (href.includes('instagram.com/')) {
             a.href = brand.instagramUrl;
             a.textContent = 'Instagram · ' + brand.instagramHandle + ' ↗';
+          } else if (href.startsWith('mailto:')) {
+            a.href = 'mailto:' + brand.email;
+            a.textContent = brand.email;
           }
         });
       }
       const bottom = footer.querySelector('.footer-bottom');
-      if (bottom && brand.slug === 'rayane') {
-        bottom.innerHTML = '© 2026 ' + brand.name + ' · ' + brand.legalName + ' · ' + brand.council + '.<br><span id="privacidade">Informações de saúde devem ser enviadas pelos formulários da clínica. WhatsApp para dúvidas gerais e horários.</span>';
+      if (bottom) {
+        bottom.innerHTML = brand.slug === 'rayane'
+          ? ('© 2026 ' + brand.name + ' · ' + brand.legalName + ' · ' + brand.council + '.<br><span id="privacidade">Informações de saúde devem ser enviadas pelos formulários da clínica. WhatsApp para dúvidas gerais e horários.</span>')
+          : '© 2026 Ana Maria Jacob Estética. Ana Maria Costa Jacob Neri.<br><span id="privacidade">Informações de saúde devem ser enviadas pelos formulários da clínica. WhatsApp para dúvidas gerais e horários.</span>';
       }
     }
 
-    document.querySelectorAll('a[href="/anamnese/"], a[href^="/anamnese/?"], a[href="/fichas/"], a[href^="/fichas/?"], a[href="/impressao/"], a[href^="/impressao/?"], a[href="/agendar/"], a[href^="/agendar/?"]').forEach((a) => {
-      const baseHref = (a.getAttribute('href') || '').split('?')[0];
-      a.setAttribute('href', brand.slug === 'rayane' ? withProfParam(baseHref, 'rayane') : baseHref);
+    document.querySelectorAll('a[href^="/anamnese/"], a[href^="/fichas/"], a[href^="/impressao/"], a[href^="/agendar/"], a[href^="/tratamentos/"]').forEach((a) => {
+      const raw = a.getAttribute('href') || '';
+      a.setAttribute('href', withProfParam(raw, brand.slug));
     });
+
+    const mobileCta = document.querySelector('a.mobile-contact');
+    if (mobileCta) {
+      mobileCta.setAttribute('href', withProfParam('/agendar/', brand.slug));
+    }
   }
 
   function injectBrandPillBar(container, onSwitch) {
@@ -252,6 +311,9 @@
     applyEditorialHeaderAndFooter(brand);
     const isImpressao = Boolean(document.querySelector('.impressao-grid'));
     document.title = (isImpressao ? 'Fichas para imprimir | ' : 'Minhas fichas | ') + brand.name;
+
+    const heroBreadcrumbHome = hero.querySelector('.eyebrow a[href="/"], .eyebrow a[href="/rayane/"]');
+    if (heroBreadcrumbHome) heroBreadcrumbHome.setAttribute('href', brand.homePath);
 
     const passos = document.querySelectorAll('.fichas-passos li small');
     if (passos[1]) {
@@ -309,18 +371,61 @@
     return true;
   }
 
+  function applyTratamentosPage(brand) {
+    const guideHero = document.querySelector('.guide-hero');
+    if (!guideHero || activeSlug !== 'rayane') return false;
+
+    applyEditorialHeaderAndFooter(brand);
+    document.title = 'Tratamentos | ' + brand.name;
+
+    const homeCrumb = guideHero.querySelector('.eyebrow a[href="/"]');
+    if (homeCrumb) homeCrumb.setAttribute('href', brand.homePath);
+
+    const panelImg = guideHero.querySelector('.brand-panel img');
+    if (panelImg) {
+      panelImg.src = brand.logoAbs;
+      panelImg.alt = brand.name + ' — ' + brand.subtitle;
+      panelImg.setAttribute('width', String(brand.logoW));
+      panelImg.setAttribute('height', String(brand.logoH));
+      panelImg.style.width = '240px';
+      panelImg.style.height = 'auto';
+    }
+
+    const contactWa = document.querySelector('#contato a[href*="wa.me/"]');
+    if (contactWa) {
+      contactWa.href = 'https://wa.me/' + brand.whatsapp;
+    }
+
+    return true;
+  }
+
   function applyAgendarPage(brand) {
     const bookingBrand = document.querySelector('.booking-brand img');
     if (!bookingBrand) return false;
+    if (brand.slug !== 'rayane') return true;
+
     applyEditorialHeaderAndFooter(brand);
-    if (brand.slug === 'rayane') {
-      document.title = 'Solicitar avaliação | ' + brand.name;
-      bookingBrand.src = brand.logoRel;
-      bookingBrand.alt = brand.name + ' — ' + brand.subtitle;
-      bookingBrand.setAttribute('width', String(brand.logoW));
-      bookingBrand.setAttribute('height', String(brand.logoH));
-      const wrap = bookingBrand.closest('.booking-brand');
-      if (wrap) wrap.setAttribute('aria-label', brand.name);
+    document.title = 'Solicitar avaliação | ' + brand.name;
+    bookingBrand.src = brand.logoRel;
+    bookingBrand.alt = brand.name + ' — ' + brand.subtitle;
+    bookingBrand.setAttribute('width', String(brand.logoW));
+    bookingBrand.setAttribute('height', String(brand.logoH));
+    const wrap = bookingBrand.closest('.booking-brand');
+    if (wrap) wrap.setAttribute('aria-label', brand.name);
+
+    const waBtn = document.getElementById('agendamento-whatsapp');
+    if (waBtn) waBtn.href = 'https://wa.me/' + brand.whatsapp;
+
+    const socialCard = document.querySelector('.booking-social-card');
+    if (socialCard) {
+      const eyebrow = socialCard.querySelector('.eyebrow');
+      if (eyebrow) eyebrow.textContent = 'ACOMPANHE A DRA. RAYANE';
+      const p = socialCard.querySelector('p:not(.eyebrow)');
+      if (p) {
+        p.innerHTML = 'Siga <strong>' + brand.instagramHandle + '</strong> para conhecer o atendimento e acompanhar orientações sobre harmonização facial e estética regenerativa.';
+      }
+      const igLink = socialCard.querySelector('a[href*="instagram.com"]');
+      if (igLink) igLink.href = brand.instagramUrl;
     }
     return true;
   }
@@ -329,6 +434,7 @@
     const brand = BRANDS[activeSlug] || BRANDS.ana;
     if (applyAnamnesePage(brand)) return;
     if (applyFichasAndImpressao(brand)) return;
+    if (applyTratamentosPage(brand)) return;
     applyAgendarPage(brand);
   }
 

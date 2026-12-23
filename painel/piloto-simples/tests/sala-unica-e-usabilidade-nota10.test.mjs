@@ -486,3 +486,28 @@ test('Usabilidade > 9,5: Entrada rápida de nota com múltiplos lotes, Estúdio 
   assert.match(facialHtml, /data-facial="prefetch"/);
   assert.doesNotMatch(facialHtml, /<iframe/);
 });
+
+test('Site exclusivo e cartão digital da Dra. Rayane Morais vinculados ao login e agendamento', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+
+  const raySite = fs.readFileSync(path.join(repoRoot, 'rayane', 'index.html'), 'utf8');
+  assert.match(raySite, /Dra\. Rayane Morais — Harmonização Facial e Estética Regenerativa/);
+  assert.match(raySite, /COREN\/MG 503\.414/);
+  assert.match(raySite, /\/agendar\/\?prof=rayane/);
+  assert.match(raySite, /\/tratamentos\/\?prof=rayane/);
+  assert.match(raySite, /\/fichas\/\?prof=rayane/);
+  assert.match(raySite, /5531995179545/);
+  assert.match(raySite, /@rayanemoraisestetica/);
+  assert.doesNotMatch(raySite, /CRF\/MG 40880/);
+
+  const rayCard = fs.readFileSync(path.join(repoRoot, 'rayane', 'cartao', 'index.html'), 'utf8');
+  assert.match(rayCard, /Cartão digital \| Dra\. Rayane Morais/);
+  assert.match(rayCard, /https:\/\/anamariajacob\.com\.br\/agendar\/\?prof=rayane/);
+  assert.match(rayCard, /https:\/\/wa\.me\/5531995179545/);
+  assert.match(rayCard, /https:\/\/anamariajacob\.com\.br\/rayane\//);
+
+  const bootstrap = fs.readFileSync(path.join(repoRoot, 'painel', 'piloto-simples', 'connected-bootstrap.mjs'), 'utf8');
+  assert.match(bootstrap, /href="https:\/\/anamariajacob\.com\.br\/rayane\/">Site Dra\. Rayane<\/a>/);
+});

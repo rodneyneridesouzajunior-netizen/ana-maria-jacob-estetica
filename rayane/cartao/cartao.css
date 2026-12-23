@@ -1,0 +1,150 @@
+@font-face {
+  font-family: "AMJSerif";
+  src: url("/assets/amj-cormorant-20261015.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "AMJSans";
+  src: url("/assets/amj-poppins-20261015.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #fffdf9;
+  --ivory: #faf5ee;
+  --ink: #2f221b;
+  --muted: #6e5d52;
+  --gold: #8c6245;
+  --line: #e4d2bc;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #f3e8db, #eadcc9 75%);
+  color: var(--ink);
+  font: 15px/1.6 AMJSans, system-ui, -apple-system, sans-serif;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  padding: 24px 16px 36px;
+}
+
+.rayane-card {
+  width: min(100%, 460px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  padding: 28px 24px 26px;
+  box-shadow: 0 24px 60px rgba(47, 34, 27, 0.14);
+  text-align: center;
+}
+
+.rayane-quote {
+  margin: 0 0 18px;
+  font: italic 24px/1.25 AMJSerif, Georgia, serif;
+  color: var(--ink);
+}
+
+.rayane-quote::after {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 1px;
+  margin: 12px auto 0;
+  background: var(--gold);
+}
+
+.rayane-portrait-frame {
+  width: 176px;
+  height: 214px;
+  margin: 0 auto 18px;
+  border-radius: 96px 96px 20px 20px;
+  overflow: hidden;
+  border: 1px solid #d5bda3;
+  box-shadow: 0 12px 28px rgba(47, 34, 27, 0.1), 0 0 0 6px var(--ivory);
+  background: #e6d7c8;
+}
+
+.rayane-portrait-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 15%;
+}
+
+.rayane-logo {
+  display: block;
+  width: min(100%, 268px);
+  height: auto;
+  margin: 0 auto 10px;
+}
+
+.rayane-credential {
+  margin: 0 0 22px;
+  font-size: 11px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.rayane-links {
+  display: grid;
+  gap: 11px;
+}
+
+.rayane-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 13px 20px;
+  border-radius: 14px;
+  border: 1px solid #d8c2a8;
+  background: var(--ivory);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  transition: transform 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.rayane-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold);
+  background: #f5ecdf;
+}
+
+.rayane-btn.is-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.rayane-btn.is-primary:hover {
+  background: #483429;
+}
+
+.rayane-btn span:last-child {
+  color: var(--gold);
+  font-size: 16px;
+}
+
+.rayane-btn.is-primary span:last-child {
+  color: #e4d2bc;
+}
+
+.rayane-address {
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.65;
+}

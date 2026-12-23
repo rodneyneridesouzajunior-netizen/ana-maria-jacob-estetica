@@ -1,0 +1,59 @@
+:root {
+  --paper: #fffdf9;
+  --ivory: #faf5ee;
+  --ink: #2f221b;
+  --muted: #6e5d52;
+  --gold: #8c6245;
+  --line: #e4d2bc;
+}
+
+.header .brand {
+  gap: 16px;
+}
+
+.header .brand img.rayane-mark {
+  width: auto;
+  height: 54px;
+  max-width: 148px;
+  object-fit: contain;
+}
+
+.portrait {
+  background: #e6d7c8;
+  border-color: #d2bba2;
+}
+
+.portrait img {
+  object-position: 50% 16%;
+}
+
+.portrait:after {
+  background: linear-gradient(transparent, rgba(47, 34, 27, 0.78));
+}
+
+.care-card {
+  background: linear-gradient(135deg, #fffdf9, #f6ede2);
+}
+
+.care-card:hover {
+  border-color: #b79273;
+}
+
+.contact-band {
+  background: linear-gradient(125deg, #f0e3d3, var(--ivory));
+  border-color: #d7bfa6;
+}
+
+.hero-fichas {
+  border-color: #d4bc9f;
+}
+
+@media (max-width: 760px) {
+  .header .brand img.rayane-mark {
+    height: 44px;
+    max-width: 120px;
+  }
+  .portrait img {
+    object-position: 50% 14%;
+  }
+}
