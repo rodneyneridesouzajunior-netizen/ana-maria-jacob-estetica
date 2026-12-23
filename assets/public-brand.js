@@ -140,6 +140,7 @@
     const telaFim = document.getElementById('tela-fim');
     if (!marcaWrap || !telaFim) return false;
 
+    if (document.body) document.body.dataset.publicBrand = brand.slug;
     document.documentElement.style.setProperty('--dourado', brand.formAccent);
     document.documentElement.style.setProperty('--linha', brand.formLine);
     document.title = 'Ficha de Anamnese — ' + brand.name;
@@ -153,13 +154,27 @@
       /* CONFIG isolado */
     }
 
+    if (marcaWrap.style) {
+      marcaWrap.style.cssText = brand.slug === 'rayane'
+        ? 'position:static;display:block;width:268px;max-width:84vw;aspect-ratio:auto;overflow:visible;margin:0 auto;background:none'
+        : '';
+    }
+
     const img = marcaWrap.querySelector('img');
     if (img) {
       img.src = brand.logoRel;
       img.alt = brand.name + ' — ' + brand.subtitle;
       img.setAttribute('width', String(brand.logoW));
       img.setAttribute('height', String(brand.logoH));
-      img.style.maxWidth = brand.slug === 'rayane' ? '220px' : '190px';
+      if (img.style) {
+        if (brand.slug === 'rayane') {
+          img.style.cssText = 'position:static;display:block;width:100%;max-width:268px;height:auto;left:auto;top:auto;margin:0 auto;object-fit:contain;filter:none';
+          img.style.maxWidth = '268px';
+        } else {
+          img.style.cssText = '';
+          img.style.maxWidth = '190px';
+        }
+      }
     }
 
     const peleLegenda = document.querySelector('.passo[data-nome="Pele"] .legenda');
@@ -188,6 +203,7 @@
   }
 
   function applyEditorialHeaderAndFooter(brand) {
+    if (document.body) document.body.dataset.publicBrand = brand.slug;
     document.documentElement.style.setProperty('--gold', brand.accent);
     document.documentElement.style.setProperty('--line', brand.line);
 
@@ -202,8 +218,8 @@
         hImg.style.objectFit = 'contain';
         if (brand.slug === 'rayane') {
           hImg.style.width = 'auto';
-          hImg.style.height = '52px';
-          hImg.style.maxWidth = '144px';
+          hImg.style.height = '64px';
+          hImg.style.maxWidth = '168px';
         } else {
           hImg.style.width = '';
           hImg.style.height = '';
@@ -213,6 +229,7 @@
       const hSpan = headerBrand.querySelector('span');
       if (hSpan) {
         hSpan.innerHTML = brand.name + '<small>' + brand.subtitle + '</small>';
+        hSpan.classList.toggle('sr-only', brand.slug === 'rayane');
       }
     }
 
@@ -387,7 +404,7 @@
       panelImg.alt = brand.name + ' — ' + brand.subtitle;
       panelImg.setAttribute('width', String(brand.logoW));
       panelImg.setAttribute('height', String(brand.logoH));
-      panelImg.style.width = '240px';
+      panelImg.style.width = 'min(240px, 46vw)';
       panelImg.style.height = 'auto';
     }
 
@@ -410,8 +427,13 @@
     bookingBrand.alt = brand.name + ' — ' + brand.subtitle;
     bookingBrand.setAttribute('width', String(brand.logoW));
     bookingBrand.setAttribute('height', String(brand.logoH));
+    bookingBrand.style.width = 'min(100%, 268px)';
+    bookingBrand.style.aspectRatio = 'auto';
+    bookingBrand.style.height = 'auto';
     const wrap = bookingBrand.closest('.booking-brand');
     if (wrap) wrap.setAttribute('aria-label', brand.name);
+    const formShell = document.querySelector('.booking-form-shell');
+    if (formShell) formShell.style.borderTopColor = brand.accent;
 
     const waBtn = document.getElementById('agendamento-whatsapp');
     if (waBtn) waBtn.href = 'https://wa.me/' + brand.whatsapp;

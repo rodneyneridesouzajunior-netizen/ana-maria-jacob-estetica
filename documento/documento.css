@@ -16,6 +16,7 @@ body:has(main[aria-busy="true"]) .brand img{opacity:0}
 .brand-banner strong{display:block;font-size:15px;letter-spacing:.01em}
 .brand-banner-sub{font-size:13px;color:#5c4a3e;margin-top:3px}
 body[data-brand-theme="rayane"]{--gold:#8c6245;--gold-line:#8c6245;--rose-deep:#9c4b52;--rose-soft:#f7d1d1;--ivory:#fffaf0}
+body[data-brand-theme="rayane"] .brand img{width:262px;max-width:84vw;height:auto;object-fit:contain}
 body[data-brand-theme="rayane"] .brand-banner{border-color:rgba(140,98,69,.38);background:linear-gradient(135deg,#fffdf8 0%,#f8ebc0 62%,#f7d1d1 100%);color:#3b2416}
 body[data-brand-theme="rayane"] .brand-banner strong{color:#8c6245}
 body[data-brand-theme="rayane"] .brand-banner-sub{color:#5e3b28}

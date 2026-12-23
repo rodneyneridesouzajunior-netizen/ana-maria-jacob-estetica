@@ -8,7 +8,7 @@ import {openDocumentDelivery} from './documents-delivery-ui.mjs';
 import {CLINIC_DOCUMENT_MODELS} from './document-library.mjs';
 import {importClinicDocumentModels} from './documents-ui.mjs';
 import {attendingProfessionals,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
-import {currentProfessional} from './team-identity.mjs';
+import {currentProfessional,activeClinicDoctorId} from './team-identity.mjs';
 
 export const ANAMNESE_URL = 'https://anamariajacob.com.br/anamnese/';
 export function anamneseUrlForProfessional(professionalId = '') {
@@ -65,7 +65,7 @@ export function openQuickSend({getState, persist, notify = () => {}, navigate = 
   const patients = [...(state.patients || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const procedures = (state.procedures || []).filter(p => p.active !== false);
   const professionals = attendingProfessionals(state);
-  const defaultProfId = currentProfessional(state)?.id || professionals[0]?.id || DEFAULT_PROFESSIONAL_ID;
+  const defaultProfId = activeClinicDoctorId(state) || currentProfessional(state)?.id || professionals[0]?.id || DEFAULT_PROFESSIONAL_ID;
   dialog.innerHTML = `<div class="dialog-top"><h2>Enviar pelo WhatsApp</h2><button type="button" class="icon-button" data-qs="close" aria-label="Fechar janela">×</button></div>
 <form data-qs-form novalidate>
  ${professionals.length > 1 ? `<label class="field">Profissional responsável (logomarca e assinatura)<select name="professionalId">${professionals.map(p => `<option value="${e(p.id)}" ${p.id === defaultProfId ? 'selected' : ''}>${e(p.name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="professionalId" value="${e(defaultProfId)}">`}

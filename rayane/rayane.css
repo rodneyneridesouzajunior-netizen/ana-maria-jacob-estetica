@@ -8,14 +8,26 @@
 }
 
 .header .brand {
-  gap: 16px;
+  gap: 14px;
 }
 
 .header .brand img.rayane-mark {
   width: auto;
-  height: 54px;
-  max-width: 148px;
+  height: 68px;
+  max-width: 176px;
   object-fit: contain;
+}
+
+.header .brand > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .portrait {
@@ -50,8 +62,8 @@
 
 @media (max-width: 760px) {
   .header .brand img.rayane-mark {
-    height: 44px;
-    max-width: 120px;
+    height: 54px;
+    max-width: 144px;
   }
   .portrait img {
     object-position: 50% 14%;

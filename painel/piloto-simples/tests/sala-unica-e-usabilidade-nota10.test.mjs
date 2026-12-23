@@ -510,4 +510,35 @@ test('Site exclusivo e cartão digital da Dra. Rayane Morais vinculados ao login
 
   const bootstrap = fs.readFileSync(path.join(repoRoot, 'painel', 'piloto-simples', 'connected-bootstrap.mjs'), 'utf8');
   assert.match(bootstrap, /href="https:\/\/anamariajacob\.com\.br\/rayane\/">Site Dra\. Rayane<\/a>/);
+
+  const anamneseCss = fs.readFileSync(path.join(repoRoot, 'assets', 'anamnese-rose.css'), 'utf8');
+  assert.match(anamneseCss, /body\[data-public-brand="rayane"\] #marca\{[^}]*overflow:visible/);
+  assert.match(anamneseCss, /body\[data-public-brand="rayane"\] #marca img\{[^}]*position:static;width:100%/);
+
+  const publicBrandJs = fs.readFileSync(path.join(repoRoot, 'assets', 'public-brand.js'), 'utf8');
+  assert.match(publicBrandJs, /overflow:visible/);
+  assert.match(publicBrandJs, /object-fit:contain/);
+
+  // Automação de tráfego pago nos dois cartões digitais (/cartao/ e /rayane/cartao/)
+  const vm = await import('node:vm');
+  const cartaoAdsJs = fs.readFileSync(path.join(repoRoot, 'assets', 'cartao-ads.js'), 'utf8');
+  const sb = {window: {}, URL, URLSearchParams, Object, String, Boolean, encodeURIComponent};
+  vm.runInNewContext(cartaoAdsJs, sb);
+  const anaAd = sb.window.AMJCartaoAds.buildCardAutomation(
+    'https://anamariajacob.com.br/cartao/?utm_source=instagram&utm_medium=patrocinado&utm_campaign=harmonizacao_betim&interesse=harmonizacao_facial',
+    {isRayane: false},
+  );
+  assert.match(anaAd.whatsappHref, /^https:\/\/wa\.me\/5531995844803\?text=/);
+  assert.match(decodeURIComponent(anaAd.whatsappHref), /anúncio no Instagram[\s\S]*Harmonização facial[\s\S]*Dra\. Ana Maria Jacob/);
+  assert.match(anaAd.agendarHref, /utm_campaign=harmonizacao_betim/);
+  assert.match(anaAd.agendarHref, /interesse=harmonizacao_facial/);
+
+  const rayAd = sb.window.AMJCartaoAds.buildCardAutomation(
+    'https://anamariajacob.com.br/rayane/cartao/?utm_source=instagram&utm_medium=cpc&utm_campaign=bioestimulador_rayane&interesse=skinbooster',
+    {isRayane: true},
+  );
+  assert.match(rayAd.whatsappHref, /^https:\/\/wa\.me\/5531995179545\?text=/);
+  assert.match(decodeURIComponent(rayAd.whatsappHref), /Skinbooster[\s\S]*Dra\. Rayane Morais/);
+  assert.match(rayAd.agendarHref, /prof=rayane/);
+  assert.match(rayAd.agendarHref, /utm_campaign=bioestimulador_rayane/);
 });

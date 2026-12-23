@@ -4,6 +4,10 @@ body{font-weight:400;background:radial-gradient(ellipse at 50% 0,rgba(229,198,15
 header{padding:24px 0 20px;background:var(--paper);border-bottom:1px solid var(--linha)}
 #marca{position:relative;display:block;width:235px;max-width:80vw;aspect-ratio:1.52;margin:0 auto;overflow:hidden;background:none}
 #marca img{position:absolute;display:block;width:142%;max-width:none;height:auto;left:-22%;top:-13%;margin:0;filter:none}
+body[data-public-brand="rayane"]{--dourado:#8c6245;--gold-line:#b48a6b;--linha:#e4d2bc}
+body[data-public-brand="rayane"] .barra i{background:linear-gradient(90deg,#8c6245,#c39c7d)}
+body[data-public-brand="rayane"] #marca{width:268px;max-width:84vw;aspect-ratio:auto;overflow:visible}
+body[data-public-brand="rayane"] #marca img{position:static;width:100%;max-width:268px;height:auto;left:auto;top:auto;margin:0 auto;object-fit:contain}
 .doc-titulo{font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--dourado);margin:10px 0 0}
 h2{font-size:32px;font-weight:500;color:var(--tinta);letter-spacing:-.02em}
 .legenda{color:var(--cinza);font-weight:400;line-height:1.7}
