@@ -16,7 +16,7 @@ const weekday=date=>new Date(date+'T12:00:00').getDay();
 const dateRequired=(value,label='Data')=>{if(!validDate(value))throw Error(`${label} inválida.`);return value;};
 
 export function defaultClinic(){
-  return {version:1,name:'Ana Maria Jacob',timezone:'America/Sao_Paulo',hoursConfirmed:false,
+  return {version:1,name:'Ana Maria Jacob',timezone:'America/Sao_Paulo',hoursConfirmed:false,sharedRoom:false,
     weekly:WEEKDAYS.map((_,day)=>({day,enabled:day>0&&day<6,start:'08:00',end:'18:00',breaks:[{start:'12:00',end:'13:00'}]})),
     professionals:[{id:DEFAULT_PROFESSIONAL_ID,name:'Ana Maria Jacob',role:'profissional',active:true,canAttend:true}],
     holidays:[],blocks:[],goals:[],preferences:{internalAlerts:true,returnAlerts:true,appointmentAlerts:true,reminderMinutes:30},readAlerts:[]};
@@ -75,8 +75,8 @@ export function validateWeekly(weekly){
     return{day:day.day,enabled:true,start:day.start,end:day.end,breaks};
   }).sort((a,b)=>a.day-b.day);
 }
-export function saveClinicSettings(state,{name,weekly}){
-  const checked={name:requiredText(name,'Nome da clínica'),weekly:validateWeekly(weekly)};
+export function saveClinicSettings(state,{name,weekly,sharedRoom}){
+  const checked={name:requiredText(name,'Nome da clínica'),weekly:validateWeekly(weekly),...(sharedRoom!==undefined?{sharedRoom:Boolean(sharedRoom)}:{})};
   ensureClinic(state);Object.assign(state.clinic,checked,{hoursConfirmed:true});return state.clinic;
 }
 const optText=(value,max=180)=>{const s=String(value??'').trim();if(s.length>max)throw Error(`Texto excede ${max} caracteres.`);return s;};
@@ -139,8 +139,13 @@ export function availabilityError(state,item,excludeId){
   if(day.breaks.some(b=>overlaps(start,end,timeMinutes(b.start),timeMinutes(b.end))))return 'O atendimento coincide com um intervalo da clínica.';
   const block=c.blocks.find(b=>blockApplies(b,item.date,professionalId)&&overlaps(start,end,timeMinutes(b.start),timeMinutes(b.end)));
   if(block)return `Horário bloqueado: ${block.reason}.`;
-  const conflict=(state.appointments||[]).find(a=>a.id!==excludeId&&a.id!==item.id&&a.date===item.date&&!CANCELLED.has(a.status)&&(effectiveProfessional(a)===professionalId||(item.patientId&&a.patientId===item.patientId))&&overlaps(start,end,timeMinutes(a.time),timeMinutes(a.time)+safeDuration(a.duration)));
-  if(conflict)return effectiveProfessional(conflict)!==professionalId?'A paciente já tem atendimento com outro profissional neste intervalo.':'Já existe um atendimento deste profissional nesse intervalo.';
+  const sharedRoom=c.sharedRoom===true;
+  const conflict=(state.appointments||[]).find(a=>a.id!==excludeId&&a.id!==item.id&&a.date===item.date&&!CANCELLED.has(a.status)&&(sharedRoom||effectiveProfessional(a)===professionalId||(item.patientId&&a.patientId===item.patientId))&&overlaps(start,end,timeMinutes(a.time),timeMinutes(a.time)+safeDuration(a.duration)));
+  if(conflict){
+    if(effectiveProfessional(conflict)===professionalId)return 'Já existe um atendimento deste profissional nesse intervalo.';
+    if(item.patientId&&conflict.patientId===item.patientId)return 'A paciente já tem atendimento com outro profissional neste intervalo.';
+    return `Sala já reservada neste horário por ${professionalName(state,effectiveProfessional(conflict))}.`;
+  }
   return null;
 }
 /** Full replacement for appointmentCheck; do not call the old global conflict check afterward. */

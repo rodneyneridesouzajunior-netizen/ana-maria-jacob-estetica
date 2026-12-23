@@ -68,6 +68,7 @@
 .ag-module .ag-edit{background:#fff;border-color:transparent;color:#69535f;font-weight:600}
 .ag-open svg{width:16px;height:16px}
 .ag-appointment.ag-cancelled{border-color:#d5c8cf;border-left-color:#917d87;background:repeating-linear-gradient(135deg,#faf7f9,#faf7f9 10px,#f5eff3 10px,#f5eff3 11px)}
+.ag-appointment.ag-room-reserved{border-style:dashed;opacity:.92}
 .ag-cancelled .ag-time,.ag-cancelled .ag-service{color:#76636e}
 .ag-cancelled .ag-service{text-decoration:line-through;text-decoration-color:#a58a98}
 .ag-empty{display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center;padding:36px 20px;color:var(--ag-muted)}

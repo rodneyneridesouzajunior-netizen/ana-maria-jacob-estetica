@@ -5,7 +5,7 @@ import {getClinicAlerts,effectiveProfessional,DEFAULT_PROFESSIONAL_ID,clinicConf
 import {renderGoalCard,renderClinicAlerts} from './clinic-ui.mjs';
 import {whatsappAppointmentReminder} from './whatsapp-link.mjs';
 import {renderSmartClinicRadar} from './smart-alerts.mjs';
-import {currentProfessional,isTeam,teamProfessionals,teamLabels} from './team-identity.mjs';
+import {currentProfessional,isTeam,teamProfessionals,teamLabels,lockedDoctorId} from './team-identity.mjs';
 import {currentIdentity} from './current-account.mjs';
 import {scopedFinance} from './finance-team.mjs';
 
@@ -77,21 +77,25 @@ function computeHomeMetrics(state,now=new Date()){
 }
 
 export function homeData(state,now=new Date(),options={}){
+  const connected=options?.connected!==undefined?Boolean(options.connected):isConnected();
+  const lockedId=lockedDoctorId(state,{connected});
   const team=isTeam(state),attending=team?teamProfessionals(state).filter(p=>p.active!==false):[];
   const requested=options?.professionalId;
   let selectedScope='';
-  if(team){
+  if(lockedId){
+    selectedScope=lockedId;
+  }else if(team){
     if(requested!==undefined)selectedScope=(!requested||requested==='all'||!attending.some(p=>p.id===requested))?'':requested;
     else{const mine=currentProfessional(state)?.id;selectedScope=mine&&attending.some(p=>p.id===mine)?mine:'';}
   }
   const scoped=selectedScope?scopedHomeState(state,selectedScope):state;
   const base=computeHomeMetrics(scoped,now);
   const labels=team?teamLabels(state):new Map();
-  const teamSummaries=team?attending.map(p=>{
+  const teamSummaries=team&&!lockedId?attending.map(p=>{
     const pMetrics=computeHomeMetrics(scopedHomeState(state,p.id),now);
     return {id:p.id,name:p.name,label:labels.get(p.id)||p.name,councilCredential:p.councilCredential||'',billedToday:pMetrics.billedToday,receivedToday:pMetrics.receivedToday,billedMonth:pMetrics.billedMonth,receivedMonth:pMetrics.receivedMonth,outstanding:pMetrics.outstanding,todayCount:pMetrics.todayCount,patientCount:pMetrics.patientCount};
   }):[];
-  return{...base,team,professionalId:selectedScope||null,teamSummaries};
+  return{...base,team,locked:Boolean(lockedId),professionalId:selectedScope||null,teamSummaries};
 }
 
 // Alias compatível para consumidores que usam o nome descritivo do seletor.
@@ -135,11 +139,11 @@ function recentRows(state,items,patientsById,{showWho=false,labels=new Map(),app
   return items.map(visit=>{const pName=patientsById.get(visit.patientId)?.name||'Cadastro indisponível',bills=state.bills.filter(bill=>(bill.visitId===visit.id||bill.id===visit.billId)&&!bill.cancelledAt),total=bills.reduce((sum,bill)=>sum+bill.total,0),packageBill=bills.some(bill=>bill.quoteId),who=showWho?labels.get(visitProfId(visit,appointmentsById,patientsById))||'':'';return `<tr><td><strong>${esc(pName)}</strong>${who?`<small>${esc(who)}</small>`:''}</td><td><span class="sp-service-name" data-service-tone="${serviceTone(visit.service)}">${esc(visit.service)}</span></td><td>${shortDate(visit.date)}</td><td class="amount">${bills.length?money(total)+(packageBill?'<small>Total do orçamento vinculado</small>':''):'Sem cobrança vinculada'}</td><td><span class="sp-record-status" data-status-tone="${statusTone(visit.status)}">${esc(statusText[visit.status]||visit.status)}</span></td><td><a class="sp-table-open" href="#paciente/${encodeURIComponent(visit.patientId)}/${encodeURIComponent(visit.id)}/registro" aria-label="Abrir consulta de ${esc(pName)}, ${shortDate(visit.date)}">Abrir ${icon('arrow')}</a></td></tr>`;}).join('');
 }
 function teamScopeBar(data){
-  if(!data.team)return '';
+  if(!data.team||data.locked)return '';
   return `<div class="finance-team-bar" data-home-scope-bar role="group" aria-label="Filtrar início por profissional"><span class="small-label">Visão:</span><button type="button" data-action="home-scope" data-scope="all" aria-pressed="${!data.professionalId}">Todas (Clínica)</button>${data.teamSummaries.map(p=>`<button type="button" data-action="home-scope" data-scope="${esc(p.id)}" aria-pressed="${data.professionalId===p.id}">${esc(p.label)}</button>`).join('')}</div>`;
 }
 function teamSummarySection(data){
-  if(!data.team||!data.teamSummaries.length)return '';
+  if(!data.team||data.locked||!data.teamSummaries.length)return '';
   return `<section class="sp-home-card" data-home-team aria-label="Resumo separado por profissional"><div class="sp-card-title"><div><span class="sp-section-kicker">Contas separadas</span><h2>Por profissional</h2><p>Clientes e valores financeiros separados entre as profissionais</p></div><span class="sp-card-icon" aria-hidden="true">${icon('people')}</span></div><div class="table-wrap"><table><thead><tr><th scope="col">Profissional</th><th scope="col">Agenda hoje</th><th scope="col">Cobrado no mês</th><th scope="col">Recebido líquido</th><th scope="col">A receber</th><th scope="col">Pacientes</th></tr></thead><tbody>${data.teamSummaries.map(p=>`<tr><td><strong>${esc(p.name)}</strong>${p.councilCredential?`<small>${esc(p.councilCredential)}</small>`:''}</td><td>${p.todayCount}</td><td class="amount">${money(p.billedMonth)}</td><td class="amount">${money(p.receivedMonth)}</td><td class="amount">${money(p.outstanding)}</td><td>${p.patientCount}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
@@ -178,7 +182,7 @@ export function renderHome(state,now=new Date(),options={}){
         ${mobileDaySummary(data)}
         <div class="sp-hero-body"><div class="sp-billed"><span class="sp-hero-value-label">Faturamento de ${esc(monthLabel)}</span><strong class="sp-hero-value amount">${money(data.billedMonth)}</strong><small>Cobranças registradas no mês até hoje</small></div><div class="sp-hero-metrics">${metrics.map(metric=>`<div><span class="sp-mini-label">${icon(metric.icon)}${metric.label}</span><strong class="amount">${metric.value}</strong></div>`).join('')}</div></div>
       </section>
-      <div class="sp-goal-wrap"><span class="sp-goal-icon" aria-hidden="true">${icon('target')}</span>${renderGoalCard(state,{month:data.month,today:data.today})}</div>
+      <div class="sp-goal-wrap"><span class="sp-goal-icon" aria-hidden="true">${icon('target')}</span>${renderGoalCard(data.locked?scopedState:state,{month:data.month,today:data.today})}</div>
     </div>
     <div class="sp-home-grid">
       <section class="sp-home-card sp-revenue"><div class="sp-card-title"><div><span class="sp-section-kicker">Visão financeira</span><h2>Faturamento</h2><p>Seis meses · mês atual até hoje</p></div><span class="sp-card-icon" aria-hidden="true">${icon('wallet')}</span></div><div class="sp-revenue-total"><strong class="amount">${money(data.billedMonth)}</strong><span>mês até hoje</span></div>${revenueChart(data.series)}<a class="sp-card-footer" href="#financeiro">Recebimentos e despesas ${icon('arrow')}</a></section>

@@ -1697,8 +1697,9 @@ export function renderInstagramStudio(state,{patientId='',brandId=''}={}){
       <div>
         <p class="eyebrow">ESTÚDIO EDITORIAL MULTI-MARCA</p>
         <h1>Estúdio Instagram</h1>
-        <p class="subtitle">Crie artes de alto padrão com a logomarca da Dra. Ana, da Dra. Rayane ou sem logomarca — arraste as fotos na prévia e baixe em 1080 px.</p>
+        <p class="subtitle">Pronto em 3 cliques: escolha a marca, encaixe as fotos (arraste para mover, roda/pinça para zoom e duplo clique para centralizar) e baixe em 1080 px.</p>
       </div>
+      <button type="button" class="secondary ig-jump-preview" data-ig-action="jump-preview">Ver prévia e baixar</button>
     </div>
 
     <nav class="ig-mode-tabs" role="tablist" aria-label="Tipo de arte para Instagram">
@@ -1722,20 +1723,23 @@ export function renderInstagramStudio(state,{patientId='',brandId=''}={}){
           <div class="ig-theme-row" role="group" aria-label="Paleta visual">
             ${Object.entries(THEMES).map(([id,t])=>`<button type="button" class="ig-theme-chip ${id===initialTheme?'active':''}" data-ig-theme="${id}" aria-pressed="${id===initialTheme}"><span class="ig-swatch" style="background:${t.swatch};border-color:${t.swatchEdge}"></span>${esc(t.label)}</button>`).join('')}
           </div>
-          <div class="ig-inline-row">
-            <label class="ig-field"><span>Textura editorial</span>
-              <select data-ig-select="texture">
-                ${Object.entries(TEXTURES).map(([id,t])=>`<option value="${id}" ${id==='paper'?'selected':''}>${esc(t.label)}</option>`).join('')}
-              </select>
-            </label>
-            <label class="ig-field" data-ig-logo-opacity-wrap ${brandMeta.isClean?'hidden':''}><span>Intensidade da logomarca</span>
-              <select data-ig-select="logoOpacity">
-                <option value="0.95" selected>Destaque suave (95%)</option>
-                <option value="0.65">Discreta (65%)</option>
-                <option value="0.35">Marca d’água (35%)</option>
-              </select>
-            </label>
-          </div>
+          <details class="ig-fine-details">
+            <summary>Acabamento fino (textura do papel e intensidade da logo)</summary>
+            <div class="ig-inline-row">
+              <label class="ig-field"><span>Textura editorial</span>
+                <select data-ig-select="texture">
+                  ${Object.entries(TEXTURES).map(([id,t])=>`<option value="${id}" ${id==='paper'?'selected':''}>${esc(t.label)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="ig-field" data-ig-logo-opacity-wrap ${brandMeta.isClean?'hidden':''}><span>Intensidade da logomarca</span>
+                <select data-ig-select="logoOpacity">
+                  <option value="0.95" selected>Destaque suave (95%)</option>
+                  <option value="0.65">Discreta (65%)</option>
+                  <option value="0.35">Marca d’água (35%)</option>
+                </select>
+              </label>
+            </div>
+          </details>
         </div>
 
         <div class="ig-panel" data-ig-panel="before_after">
@@ -1756,19 +1760,25 @@ export function renderInstagramStudio(state,{patientId='',brandId=''}={}){
           <div class="ig-upload-grid">
             <div class="ig-upload-box">
               <div class="ig-box-head"><strong>Antes</strong><label class="secondary ig-file-btn">Escolher foto<input type="file" accept="image/jpeg,image/png,image/webp" data-ig-upload="before"></label></div>
-              <div class="ig-sliders">
-                <label><span>Zoom</span><input type="range" min="1" max="2.5" step="0.02" value="1" data-ig-frame="before.zoom"></label>
-                <label><span>Horiz.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="before.offsetX"></label>
-                <label><span>Vert.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="before.offsetY"></label>
-              </div>
+              <details class="ig-fine-details">
+                <summary>Ajuste fino manual (ou role direto na prévia)</summary>
+                <div class="ig-sliders">
+                  <label><span>Zoom</span><input type="range" min="1" max="2.5" step="0.02" value="1" data-ig-frame="before.zoom"></label>
+                  <label><span>Horiz.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="before.offsetX"></label>
+                  <label><span>Vert.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="before.offsetY"></label>
+                </div>
+              </details>
             </div>
             <div class="ig-upload-box">
               <div class="ig-box-head"><strong>Depois</strong><label class="secondary ig-file-btn">Escolher foto<input type="file" accept="image/jpeg,image/png,image/webp" data-ig-upload="after"></label></div>
-              <div class="ig-sliders">
-                <label><span>Zoom</span><input type="range" min="1" max="2.5" step="0.02" value="1" data-ig-frame="after.zoom"></label>
-                <label><span>Horiz.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="after.offsetX"></label>
-                <label><span>Vert.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="after.offsetY"></label>
-              </div>
+              <details class="ig-fine-details">
+                <summary>Ajuste fino manual (ou role direto na prévia)</summary>
+                <div class="ig-sliders">
+                  <label><span>Zoom</span><input type="range" min="1" max="2.5" step="0.02" value="1" data-ig-frame="after.zoom"></label>
+                  <label><span>Horiz.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="after.offsetX"></label>
+                  <label><span>Vert.</span><input type="range" min="-100" max="100" step="1" value="0" data-ig-frame="after.offsetY"></label>
+                </div>
+              </details>
             </div>
           </div>
 
@@ -2172,7 +2182,7 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
             :`Lâmina 0${draft.storySlide} de 04${draft.storySlide===3&&assets.storyPhoto?' · Arraste a foto para enquadrar':''}`;
         dimEl.textContent=`${fmt.w} × ${fmt.h} px · ${detail}`;
       }else{
-        dimEl.textContent=`${fmt.w} × ${fmt.h} px · ${draft.mode==='before_after'?'Arraste na foto para enquadrar':'PNG em alta resolução'}`;
+        dimEl.textContent=`${fmt.w} × ${fmt.h} px · ${draft.mode==='before_after'?'Arraste p/ mover · Roda/pinça p/ zoom · 2× clique centraliza':'PNG em alta resolução'}`;
       }
     }
     const hintEl=studio.querySelector('[data-ig-format-hint]');
@@ -2247,21 +2257,48 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       scaleY:canvas.height/rect.height,
     };
   }
-  const onPointerDown=event=>{
-    if(!lastBoxes||event.button>0)return;
+  const slotAtEvent=event=>{
+    if(!lastBoxes)return null;
     const pt=canvasCoords(event);
-    if(!pt)return;
-    let slot=null;
+    if(!pt)return null;
     for(const key of ['before','after','single','storyPhoto','reelsPhoto']){
       const b=lastBoxes[key];
-      if(b&&pt.x>=b.x&&pt.x<=b.x+b.w&&pt.y>=b.y&&pt.y<=b.y+b.h&&assets[key]){slot=key;break;}
+      if(b&&pt.x>=b.x&&pt.x<=b.x+b.w&&pt.y>=b.y&&pt.y<=b.y+b.h&&assets[key])return{slot:key,pt};
     }
-    if(!slot)return;
+    return null;
+  };
+  const onPointerDown=event=>{
+    if(!lastBoxes||event.button>0)return;
+    const hit=slotAtEvent(event);
+    if(!hit)return;
+    const {slot,pt}=hit;
     event.preventDefault();
     if(draft[slot].zoom<1.12){draft[slot].zoom=1.18;syncFrameSliders();}
     drag={slot,startX:event.clientX,startY:event.clientY,baseX:draft[slot].offsetX,baseY:draft[slot].offsetY,scaleX:pt.scaleX,scaleY:pt.scaleY};
     canvas.setPointerCapture?.(event.pointerId);
     canvas.classList.add('is-dragging');
+  };
+  const onWheel=event=>{
+    const hit=slotAtEvent(event);
+    if(!hit)return;
+    event.preventDefault();
+    const {slot}=hit;
+    const step=event.ctrlKey?-event.deltaY*0.012:-Math.sign(event.deltaY)*0.08;
+    const next=Math.max(1,Math.min(2.5,Number((draft[slot].zoom+step).toFixed(2))));
+    if(next===draft[slot].zoom)return;
+    draft[slot].zoom=next;
+    if(next===1){draft[slot].offsetX=0;draft[slot].offsetY=0;}
+    syncFrameSliders();
+    redraw();
+  };
+  const onDblClick=event=>{
+    const hit=slotAtEvent(event);
+    if(!hit)return;
+    event.preventDefault();
+    draft[hit.slot]={zoom:1,offsetX:0,offsetY:0};
+    syncFrameSliders();
+    redraw();
+    notify('Enquadramento centralizado.');
   };
   const onPointerMove=event=>{
     if(!drag)return;
@@ -2438,7 +2475,9 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     const action=actionBtn.dataset.igAction;
     if(action==='copy-caption'||action==='copy-script'||action==='refresh-script')event.preventDefault();
     try{
-      if(action==='swap'){
+      if(action==='jump-preview'){
+        stageEl?.scrollIntoView?.({behavior:'smooth',block:'center'});
+      }else if(action==='swap'){
         [assets.before,assets.after]=[assets.after,assets.before];
         [draft.before,draft.after]=[draft.after,draft.before];
         syncFrameSliders();
@@ -2636,6 +2675,8 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
   };
 
   canvas.addEventListener('pointerdown',onPointerDown);
+  canvas.addEventListener('wheel',onWheel,{passive:false});
+  canvas.addEventListener('dblclick',onDblClick);
   window.addEventListener('pointermove',onPointerMove);
   window.addEventListener('pointerup',onPointerUp);
   studio.addEventListener('click',onClick);
@@ -2648,6 +2689,8 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     dispose(){
       disposed=true;
       canvas.removeEventListener('pointerdown',onPointerDown);
+      canvas.removeEventListener('wheel',onWheel);
+      canvas.removeEventListener('dblclick',onDblClick);
       window.removeEventListener('pointermove',onPointerMove);
       window.removeEventListener('pointerup',onPointerUp);
       studio.removeEventListener('click',onClick);

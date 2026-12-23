@@ -1,4 +1,7 @@
 import {dateKey} from './domain.mjs';
+import {isConnected} from './runtime-store.mjs';
+import {effectiveProfessional} from './clinic-domain.mjs';
+import {lockedDoctorId} from './team-identity.mjs';
 import {patientMatches} from './patients-domain.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,9 +19,10 @@ const QUOTE_STATUS={rascunho:'Rascunho',aprovado:'Aprovado',cancelado:'Cancelado
  * Busca somente leitura em pacientes, agendamentos e orçamentos.
  * Nunca inspeciona nem expõe notas clínicas ou observações de saúde.
  */
-export function searchWorkspace(state,query,{limitPerGroup=6}={}){
+export function searchWorkspace(state,query,{limitPerGroup=6,connected=isConnected()}={}){
   const trimmed=String(query??'').trim().slice(0,120);
   if(!state||!trimmed)return{query:trimmed,patients:[],appointments:[],quotes:[],total:0};
+  const lockedId=lockedDoctorId(state,{connected});
   const words=fold(trimmed).split(/\s+/).filter(Boolean);
   const queryDigits=digits(trimmed);
   const matchesText=text=>{
@@ -26,9 +30,11 @@ export function searchWorkspace(state,query,{limitPerGroup=6}={}){
     return words.every(word=>folded.includes(word));
   };
   const patientMap=new Map((state.patients||[]).map(p=>[p.id,p]));
+  const billMap=new Map((state.bills||[]).map(b=>[b.id,b]));
+  const patientAllowed=p=>!lockedId||!p?.professionalId||p.professionalId===lockedId;
 
   const patients=(state.patients||[])
-    .filter(p=>patientMatches(p,trimmed))
+    .filter(p=>patientAllowed(p)&&patientMatches(p,trimmed))
     .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR'))
     .slice(0,limitPerGroup)
     .map(p=>({
@@ -42,6 +48,7 @@ export function searchWorkspace(state,query,{limitPerGroup=6}={}){
   const today=dateKey();
   const appointments=(state.appointments||[])
     .filter(a=>{
+      if(lockedId&&effectiveProfessional(a)!==lockedId)return false;
       const p=patientMap.get(a.patientId);
       const haystack=[p?.name,a.service,a.appointmentType,brDate(a.date),a.date,a.time].filter(Boolean).join(' ');
       if(matchesText(haystack))return true;
@@ -71,6 +78,10 @@ export function searchWorkspace(state,query,{limitPerGroup=6}={}){
   const quotes=(state.quotes||[])
     .filter(q=>{
       const p=patientMap.get(q.patientId);
+      if(lockedId){
+        const owner=q.professionalId||billMap.get(q.billId)?.professionalId||p?.professionalId||'';
+        if(owner&&owner!==lockedId)return false;
+      }
       const items=(q.items||[]).map(item=>item.name).filter(Boolean).join(' ');
       const haystack=[q.title||'Orçamento',p?.name,items].filter(Boolean).join(' ');
       if(matchesText(haystack))return true;

@@ -10,8 +10,8 @@
     },
     {
       "name": "clinic-domain.mjs",
-      "sourceSha256": "598e9d6513049a8a8e5ee963d60038710baf6fc359ce75e43eab041ee809fc62",
-      "generatedSha256": "2b55614731879a6fbd83b2b0c26a7185cb52a83f1c5d0b3beff8c09c0aabef20",
+      "sourceSha256": "44954f9808f9aa2e7574068320909cb273ea33dd552969e2d77423ff642c7ce2",
+      "generatedSha256": "314f74b80bff1f7c42d264f87dd0c4dc659dc96845d8118f726d6c6b7fb7553a",
       "mode": "exact-copy"
     },
     {
@@ -70,8 +70,8 @@
     },
     {
       "name": "backup.mjs",
-      "sourceSha256": "45e31d56c4578168972a5f143692547fba4ed33e6c9f2fcc4a00f0796fff2f1e",
-      "generatedSha256": "fbe64b13faf8d81be9d9d1af19eb7d53d8ee99c4c9ffdc349a546b48b5edae4c",
+      "sourceSha256": "26f38497c88a880ef065c8b6710507c1868e2eebff0332a51462039467cbaca6",
+      "generatedSha256": "897d8928e02c9017f559d9d68d0c0938e0fa598135e36520dd8a4d5f8a22f1d4",
       "mode": "pure-prefix"
     }
   ]

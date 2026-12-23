@@ -7,7 +7,7 @@ import {parseMoney,parseUnits,unitsText,bpsText,decimalText,discountFromAmount,d
 import {isConnected} from './runtime-store.mjs';
 import {saveExpense,payExpense} from './finance-domain.mjs';
 import {professionalBrand,attendingProfessionals,professionalName,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
-import {currentProfessional,isTeam} from './team-identity.mjs';
+import {currentProfessional,isTeam,lockedDoctorId} from './team-identity.mjs';
 const formatPhoneBR=raw=>{const d=String(raw||'').replace(/\D/g,''),local=d.startsWith('55')&&d.length>=12?d.slice(2):d;return local.length===11?`(${local.slice(0,2)}) ${local.slice(2,7)}-${local.slice(7)}`:local.length===10?`(${local.slice(0,2)}) ${local.slice(2,6)}-${local.slice(6)}`:String(raw||'').trim();};
 const modeText=(local,connected)=>isConnected()?connected:local;
 // The main consent is already required. Hide only its redundant checkbox,
@@ -287,7 +287,7 @@ export function catalogPage(s,view=catalogView){const current=catalogSections[vi
       :[{value:'all',label:'Todos os lotes'},{value:'available',label:'Com saldo e válidos'},{value:'open',label:'Frascos em uso'},{value:'expiring',label:'Vencendo em até 60 dias'},{value:'expired',label:'Vencidos'},{value:'empty',label:'Sem saldo'}])
     :[{value:'all',label:'Ativos e inativos'},{value:'active',label:'Somente ativos'},{value:'inactive',label:'Somente inativos'}];
   const stockHeader=view.section==='stock'?`${renderStockExecutiveCards(s)}<div class="stock-mode-bar"><div class="stock-mode-switch" role="group" aria-label="Modo de visualização do estoque">${button('Visão por Produto (somada)','stock-mode','products',`aria-pressed="${stockMode==='products'}"`,stockMode==='products'?'stock-mode-btn active':'stock-mode-btn')}${button('Visão por Lotes (ordem de vencimento)','stock-mode','lots',`aria-pressed="${stockMode!=='products'}"`,stockMode!=='products'?'stock-mode-btn active':'stock-mode-btn')}</div><div class="op-actions">${button('Exportar posição atual (CSV)','stock-position-export')}</div></div>`:'';
-  return `<div class="operations-root catalog-root" data-op-route="catalogo"><nav class="catalog-nav" aria-label="Seções do catálogo">${button('← Catálogo','catalog-open','overview','','catalog-text-button')}${Object.entries(catalogSections).map(([key,c])=>button(c.title,'catalog-open',key,key===view.section?'aria-current="page"':'','catalog-tab')).join('')}</nav>${heading(current.title,current.intro,button('Atualizar','catalog-refresh')+button('Como cadastrar','catalog-help',view.section)+(view.section==='procedures'&&missingStandardProcedures(s).length?button('Adicionar procedimentos padrão ('+missingStandardProcedures(s).length+')','procedures-standard'):'')+button(current.add,current.action,'','','primary'))}${stockHeader}<section class="card catalog-list"><div class="catalog-toolbar">${input('catalogQuery','Buscar',view.query||'','search','data-catalog-search placeholder="Nome, categoria, marca ou lote…" autocomplete="off"')}${select('catalogStatus','Mostrar',filters,view.status||'all','data-catalog-filter')}</div><div data-catalog-list>${renderCatalogList(s,{...view,stockMode})}</div></section>${view.section==='stock'?stockHistory(s):'<p class="catalog-local-note">Inativar preserva o histórico. Use o filtro para localizar e reativar um cadastro.</p>'}</div>`;
+  return `<div class="operations-root catalog-root" data-op-route="catalogo"><nav class="catalog-nav" aria-label="Seções do catálogo">${button('← Catálogo','catalog-open','overview','','catalog-text-button')}${Object.entries(catalogSections).map(([key,c])=>button(c.title,'catalog-open',key,key===view.section?'aria-current="page"':'','catalog-tab')).join('')}</nav>${heading(current.title,current.intro,button('Atualizar','catalog-refresh')+button('Como cadastrar','catalog-help',view.section)+(view.section==='procedures'&&missingStandardProcedures(s).length?button('Adicionar procedimentos padrão ('+missingStandardProcedures(s).length+')','procedures-standard'):'')+(view.section==='stock'?button('Entrada rápida (nota)','lot-batch-new'):'')+button(current.add,current.action,'','','primary'))}${stockHeader}<section class="card catalog-list"><div class="catalog-toolbar">${input('catalogQuery','Buscar',view.query||'','search','data-catalog-search placeholder="Nome, categoria, marca ou lote…" autocomplete="off"')}${select('catalogStatus','Mostrar',filters,view.status||'all','data-catalog-filter')}</div><div data-catalog-list>${renderCatalogList(s,{...view,stockMode})}</div></section>${view.section==='stock'?stockHistory(s):'<p class="catalog-local-note">Inativar preserva o histórico. Use o filtro para localizar e reativar um cadastro.</p>'}</div>`;
 }
 
 const paymentLabels={pix:'Pix',credit_card:'Cartão de crédito',boleto:'Boleto'};
@@ -312,18 +312,23 @@ function quoteItemExecutionCell(s,q,item){
   const startBtn=rem>0?`<div class="quote-inline-actions"><button type="button" class="secondary quote-mini-btn" data-action="start-quote-visit" data-quote-id="${esc(q.id)}" data-item-id="${esc(item.id)}" data-patient-id="${esc(q.patientId)}" data-procedure-id="${esc(item.procedureId)}">Iniciar atendimento</button></div>`:'';
   return `<div class="quote-session-progress"><div class="quote-progress-text"><strong>${done} de ${total}</strong> ${total===1?'sessão realizada':'sessões realizadas'} · <span>${rem} ${rem===1?'disponível':'disponíveis'}</span></div><div class="quote-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${pct}%"></span></div>${startBtn}</div>`;
 }
-function quotesPage(s,{patientId=''}={}){
- const selectedPatient=patientId?(s.patients||[]).find(p=>p.id===patientId):null;
+function quotesPage(s,{patientId='',connected=isConnected()}={}){
+ const lockedId=lockedDoctorId(s,{connected});
+ const quoteProf=q=>{const pat=(s.patients||[]).find(p=>p.id===q.patientId),bill=q.billId?(s.bills||[]).find(b=>b.id===q.billId):null;return q.professionalId||bill?.professionalId||pat?.professionalId||'';};
+ const selectedPatient=patientId?(s.patients||[]).find(p=>p.id===patientId&&(!lockedId||!p.professionalId||p.professionalId===lockedId)):null;
  const missingPatient=Boolean(patientId&&!selectedPatient);
- const quotes=missingPatient?[]:(s.quotes||[]).filter(q=>!patientId||q.patientId===patientId);
+ const quotes=missingPatient?[]:(s.quotes||[]).filter(q=>{
+   if(patientId&&q.patientId!==patientId)return false;
+   if(lockedId){const qp=quoteProf(q);if(qp&&qp!==lockedId)return false;}
+   return true;
+ });
  const filterBanner=selectedPatient
    ?`<div class="op-patient-filter"><div><strong>Orçamentos de ${esc(selectedPatient.name)}</strong><span>Mostrando apenas as propostas desta paciente.</span></div><div class="op-actions"><a class="secondary" href="#paciente/${encodeURIComponent(selectedPatient.id)}">← Voltar ao prontuário</a><a class="subtle" href="#orcamentos">Ver todos os orçamentos</a></div></div>`
    :missingPatient
    ?`<div class="op-patient-filter"><div><strong>Paciente não encontrada</strong><span>O cadastro pode estar na lixeira ou indisponível.</span></div><a class="secondary" href="#orcamentos">Ver todos os orçamentos</a></div>`
    :'';
  const newButton=button('Novo orçamento','quote-new','',selectedPatient?`data-patient-id="${esc(selectedPatient.id)}"`:'','primary');
- const team=isTeam(s);
- const quoteProf=q=>{const pat=(s.patients||[]).find(p=>p.id===q.patientId),bill=q.billId?(s.bills||[]).find(b=>b.id===q.billId):null;return q.professionalId||bill?.professionalId||pat?.professionalId||'';};
+ const team=isTeam(s)&&!lockedId;
  return `<div class="operations-root quotes-root" data-op-route="orcamentos">${heading('Orçamentos',selectedPatient?'Propostas preparadas para '+esc(selectedPatient.name)+'.':'Procedimentos e produtos em uma proposta clara.',newButton)}${filterBanner}<p class="op-note">Custos, ativos previstos e contribuição aparecem apenas para a clínica. Aprovar gera uma cobrança no Financeiro.</p>${quotes.length?quotes.slice().reverse().map(q=>{const totals=quoteTotals(q.items,q.discountBps),qProfId=team?quoteProf(q):'';return `<article class="card op-section op-quote"><header><div><h2>${esc(quoteTitle(q))}</h2><p>${esc(s.patients.find(p=>p.id===q.patientId)?.name)} · versão ${q.version} · ${esc(quoteValidity(q))}${qProfId?' · '+esc(professionalName(s,qProfId)):''}</p></div>${pill({rascunho:'Rascunho',aprovado:'Aprovado',cancelado:'Cancelado'}[q.status]||q.status,q.status==='aprovado'?'good':'')}</header><div class="op-summary"><article><span>Total da proposta</span><strong>${money(totals.total)}</strong></article><article><span>Custo estimado · interno</span><strong>${money(totals.cost)}</strong></article><article class="${totals.loss?'op-loss':''}"><span>Contribuição estimada · interna</span><strong>${money(totals.result)}</strong><small>${marginText(totals)}</small></article></div>${totals.loss?'<p class="op-warning">Esta proposta apresenta prejuízo estimado. Revise preço, desconto e custos antes de aprovar.</p>':''}<div class="table-wrap"><table><thead><tr><th>Item</th><th>Quantidade</th><th>Preço ofertado</th><th>Desconto do item</th><th>Total do item</th><th>Sessões / entregas</th></tr></thead><tbody>${q.items.map(item=>{const line=validateQuoteItem(item);return `<tr><td><strong>${esc(item.name)}</strong><small>${item.type==='product'?'Produto':'Procedimento'}</small>${quotePlannedSuppliesBadge(item)}</td><td>${esc(quoteQuantity(item))}</td><td>${money(item.unitPrice)}</td><td>${number(line.discountBps/100)}%${line.discount?` · ${money(line.discount)}`:''}</td><td>${money(line.total)}</td><td>${quoteItemExecutionCell(s,q,item)}</td></tr>`;}).join('')}</tbody></table></div><p class="op-note">Descontos nos itens: ${money(totals.itemDiscount)} · desconto geral: ${money(totals.discount)} (${number(totals.discountBps/100)}%).</p><div class="op-actions">${button('Ver proposta / versões','quote-view',q.id)}${button('Imprimir / PDF','quote-print',q.id)}${button('Baixar HTML','quote-html',q.id)}${q.status==='aprovado'&&q.billId?`<button type="button" class="secondary" data-action="receive" data-id="${esc(q.billId)}">Receber / Anexar PIX</button>`:''}${recycleDeleteButton('quotes',q.id)}${q.status==='rascunho'?button('Editar','quote-edit',q.id)+button('Aprovar','quote-approve',q.id,'','primary'):''}${['rascunho','aprovado'].includes(q.status)?button('Cancelar','quote-cancel',q.id):''}</div>${q.status==='aprovado'?'<p class="op-note">Cobrança vinculada no Financeiro. Aprovar não movimenta estoque automaticamente.</p>':''}</article>`;}).join(''):empty(selectedPatient?'Nenhum orçamento cadastrado para esta paciente ainda. Clique em Novo orçamento para montar a primeira proposta.':'Adicione procedimentos e produtos do catálogo para montar sua primeira proposta.')}</div>`;
 }
 
@@ -346,6 +351,15 @@ function catalogHelp(section){const copy={procedures:'<ol><li>Informe nome, cate
 export function lotForm(s,{productId=''}={}){
   const selected=(s.products||[]).find(p=>p.id===productId&&p.active!==false),defaultCost=selected?decimal(selected.unitCost):'',today=dateKey();
   return{title:'Entrada de lote',action:'lot-save',body:`<input type="hidden" name="id" value="${uid()}">${select('productId','Produto',[{value:'',label:'Selecione o produto'},...options(s.products||[],x=>`${x.name}${x.brand?' ('+x.brand+')':''} · ${x.unit}`)],selected?.id||'','required')}<div class="op-fields">${input('lotPackages','Embalagens recebidas (opcional)','','text','inputmode="decimal" autocomplete="off"')}${input('lotPaid','Valor total pago na nota (R$) (opcional)','','text','inputmode="decimal" autocomplete="off"')}</div><p class="op-note">Informe quantas embalagens chegaram e o valor total pago: a quantidade de entrada e o custo por unidade são calculados sozinhos.</p><div class="op-fields">${input('code','Código do lote','','text','required maxlength="80"')}${input('expiry','Validade','','date','required')}${input('quantity','Quantidade de entrada','','text','required inputmode="decimal"')}${input('unitCost','Custo por unidade (R$)',defaultCost,'text','required inputmode="decimal"')}</div>${input('supplier','Fornecedor (opcional)','','text','maxlength="120"')}<output class="calc-preview" data-lot-preview aria-live="polite"></output>${textarea('reason','Motivo / documento da entrada','Entrada inicial do lote',500)}<fieldset class="op-fieldset"><legend>Lançamento opcional no Financeiro</legend><label class="op-check"><input type="checkbox" name="recordExpense" data-lot-expense-toggle> Lançar a compra deste lote como Despesa no Financeiro</label><div data-lot-expense-fields hidden><div class="op-fields">${select('expenseCategory','Categoria da despesa',[{value:'variavel',label:'Variável (insumos e produtos)'},{value:'fixa',label:'Fixa'},{value:'outro',label:'Outro'}],'variavel')}${input('expenseDueDate','Vencimento da despesa',today,'date')}</div><label class="op-check"><input type="checkbox" name="expensePaidNow"> Já foi paga (registrar saída no caixa)</label><div class="op-fields">${select('expenseMethod','Forma de pagamento',[{value:'Pix',label:'Pix'},{value:'Cartão',label:'Cartão'},{value:'Transferência',label:'Transferência'},{value:'Dinheiro',label:'Dinheiro'},{value:'Outro',label:'Outro'}],'Pix')}${input('expensePaidDate','Data do pagamento',today,'date')}</div><p class="op-note">Grava a entrada do lote e a despesa financeira juntos na mesma operação.</p></div></fieldset>`};
+}
+export function lotBatchRowHTML(s){
+  const prods=options(s.products||[],x=>`${x.name}${x.brand?' ('+x.brand+')':''} · ${x.unit}`);
+  const opts=[{value:'',label:'Selecione o produto…'},...prods.map(p=>{const raw=(s.products||[]).find(x=>x.id===p.value);return{...p,extra:raw?`data-default-cost="${esc(decimal(raw.unitCost))}"`:''};})];
+  return `<div class="op-extra" data-lot-batch-row><div class="op-fields"><label class="op-field"><span>Produto</span><select data-batch-product>${opts.map(o=>`<option value="${esc(o.value)}" ${o.extra||''}>${esc(o.label)}</option>`).join('')}</select></label><label class="op-field"><span>Código do lote</span><input type="text" data-batch-code maxlength="80" placeholder="Ex.: LOT26A"></label><label class="op-field"><span>Validade</span><input type="date" data-batch-expiry></label><label class="op-field"><span>Quantidade</span><input type="text" data-batch-qty inputmode="decimal" placeholder="Ex.: 100"></label><label class="op-field"><span>Custo unitário (R$)</span><input type="text" data-batch-cost inputmode="decimal" placeholder="0,00"></label></div>${button('Remover linha','lot-batch-row-remove','','','catalog-text-button')}</div>`;
+}
+export function lotBatchForm(s){
+  const rows=[0,1,2].map(()=>lotBatchRowHTML(s)).join('');
+  return{title:'Entrada rápida de nota (vários lotes)',action:'lot-batch-save',submit:'Registrar todos os lotes',body:`<p class="op-note">Cadastre vários itens de uma mesma nota fiscal ou remessa de uma só vez. Linhas em branco são ignoradas.</p><div class="op-fields">${input('supplier','Fornecedor da nota (opcional)','','text','maxlength="120"')}${input('reason','Documento / referência da entrada','Entrada rápida de nota fiscal','text','required maxlength="500"')}</div><div data-lot-batch-list>${rows}</div>${button('+ Adicionar linha na nota','lot-batch-row-add','','','quote-hint-action')}`};
 }
 function adjustmentForm(s,id){const lot=s.stockLots.find(x=>x.id===id);if(!lot)throw Error('Lote não encontrado.');return{title:`Ajustar lote ${lot.code}`,action:'lot-adjust-save',body:`<input type="hidden" name="lotId" value="${esc(id)}"><input type="hidden" name="expectedVersion" value="${lot.version}"><p>Saldo atual: <strong>${number(stockQuantity(lot.balanceUnits))} ${esc(lot.unit)}</strong></p><div class="op-fields">${select('direction','Tipo de ajuste',[{value:'entrada',label:'Acrescentar ao saldo'},{value:'saida',label:'Retirar do saldo'}])}${input('quantity','Quantidade','','text','required inputmode="decimal"')}</div>${textarea('reason','Motivo obrigatório','',500)}<p class="op-note">O ajuste fica no histórico e não substitui a baixa feita na conclusão da consulta.</p>`};}
 
@@ -854,6 +868,11 @@ export async function handleOperationsAction(action,data,context){const common={
     return lot;
   },
   'lot-edit-save':s=>editLot(s,{...common,data}), 'lot-adjust-save':s=>adjustStock(s,{...common,data}),
+  'lot-batch-save':s=>{
+    const items=Array.isArray(data.lots)?data.lots:[];
+    if(!items.length)throw Error('Preencha ao menos um lote da nota para registrar.');
+    return items.map((lotData,idx)=>receiveLot(s,{...common,operationId:`${common.operationId}:${idx}`,data:{id:lotData.id||uid(),...lotData}}));
+  },
   'quote-save':s=>saveQuote(s,{...common,data}), 'quote-approve-save':s=>approveQuote(s,{...common,...data}),
   'quote-cancel-save':s=>cancelQuote(s,{...common,...data}),
   'quote-product-deliver-save':s=>deliverQuoteProduct(s,{...common,...data}),
@@ -919,6 +938,13 @@ export function mountOperations(host,context){mounts.get(host)?.();const control
     else if(action==='product-new'||action==='product-edit')modal(productForm(s,action==='product-edit'?id:null));
     else if(action==='procedure-new'||action==='procedure-edit')modal(procedureForm(s,action==='procedure-edit'?id:null,context));
     else if(action==='lot-new')modal(lotForm(s,{productId:el.dataset.productId||''}));
+    else if(action==='lot-batch-new')modal(lotBatchForm(s));
+    else if(action==='lot-batch-row-add'||action==='lot-batch-row-remove'){
+      const form=el.closest('[data-op-form]'),list=form?.querySelector('[data-lot-batch-list]');if(!list)return;
+      if(action==='lot-batch-row-add'){if(list.children.length>=10)throw Error('Limite de 10 lotes por lançamento rápido.');list.insertAdjacentHTML('beforeend',lotBatchRowHTML(s));list.lastElementChild?.querySelector('select')?.focus();}
+      else{const row=el.closest('[data-lot-batch-row]');if(list.children.length>1)row?.remove();else if(row){row.querySelectorAll('input').forEach(i=>{i.value='';});const sel=row.querySelector('select');if(sel)sel.value='';}}
+      form.dataset.unsaved='true';return;
+    }
     else if(action==='lot-edit')modal(lotEditForm(s,id));
     else if(action==='lot-adjust')modal(adjustmentForm(s,id));
     else if(action==='lot-patients')modal(lotPatientsModal(s,id));
@@ -958,6 +984,7 @@ export function mountOperations(host,context){mounts.get(host)?.();const control
   host.addEventListener('input',e=>{if(busy)return;if(Object.hasOwn(e.target.dataset||{},'catalogSearch')){catalogView.query=e.target.value;refreshCatalogList();return;}const form=e.target.closest('[data-op-form]');if(!form||!host.contains(form)||form.dataset.opForm==='view')return;if(Object.hasOwn(e.target.dataset||{},'quoteSearch')){refreshQuotePicker(form);return;}form.dataset.unsaved='true';if(form.dataset.opForm==='visit-complete'){const extraRow=e.target.closest?.('[data-op-extra]');if(extraRow)delete extraRow.dataset.autoSupply;if(e.target.name==='sessions'||e.target.name?.startsWith('multi-sessions-'))syncCompletionPlannedSupplies(form,getState());}updateFormPreviews(form,getState(),e.target);},{signal});
   host.addEventListener('change',e=>{if(busy)return;const el=e.target;if(Object.hasOwn(el.dataset||{},'catalogFilter')){catalogView.status=el.value;refreshCatalogList();return;}const form=el.closest('[data-op-form]');if(!form||!host.contains(form)||form.dataset.opForm==='view')return;if(Object.hasOwn(el.dataset||{},'quoteType')){refreshQuotePicker(form);return;}form.dataset.unsaved='true';if(form.dataset.opForm==='product-save'&&el.name==='unit')for(const label of form.querySelectorAll('[data-package-unit]'))label.textContent=el.value;const s=getState();
     if(Object.hasOwn(el.dataset||{},'procSupplyProduct')){const row=el.closest('[data-proc-supply]'),uNode=row?.querySelector('[data-proc-supply-unit]'),opt=el.selectedOptions?.[0];if(uNode&&opt?.dataset?.unit)uNode.textContent=opt.dataset.unit;}
+    if(Object.hasOwn(el.dataset||{},'batchProduct')){const row=el.closest('[data-lot-batch-row]'),costInp=row?.querySelector('[data-batch-cost]'),opt=el.selectedOptions?.[0];if(costInp&&opt?.dataset?.defaultCost&&!costInp.value.trim())costInp.value=opt.dataset.defaultCost;}
     if(form.dataset.opForm==='visit-complete'){
       const extraRow=el.closest?.('[data-op-extra]');if(extraRow)delete extraRow.dataset.autoSupply;
       const markRow=el.closest?.('[data-op-consumption]');if(markRow)delete markRow.dataset.autoLot;
@@ -1004,6 +1031,24 @@ export function mountOperations(host,context){mounts.get(host)?.();const control
         if(amount<=0)throw Error('Informe um valor positivo para lançar a compra como despesa no Financeiro.');
         d.financeExpense={...expCfg,amount};
       }
+    }
+    if(action==='lot-batch-save'){
+      const supplier=String(d.supplier||'').trim(),reason=String(d.reason||'Entrada rápida de nota fiscal').trim()||'Entrada rápida de nota fiscal',lots=[];
+      const rows=[...(form.querySelectorAll?.('[data-lot-batch-row]')||[])];
+      rows.forEach((row,idx)=>{
+        const productId=row.querySelector('[data-batch-product]')?.value||'';
+        const code=String(row.querySelector('[data-batch-code]')?.value||'').trim();
+        const expiry=String(row.querySelector('[data-batch-expiry]')?.value||'').trim();
+        const quantity=String(row.querySelector('[data-batch-qty]')?.value||'').trim();
+        const rawCost=String(row.querySelector('[data-batch-cost]')?.value||'').trim();
+        if(!productId&&!code&&!expiry&&!quantity)return;
+        if(!productId||!code||!expiry||!quantity)throw Error(`Linha ${idx+1}: preencha produto, lote, validade e quantidade.`);
+        const prod=(getState().products||[]).find(p=>p.id===productId);
+        const unitCost=rawCost?cents(rawCost):(prod?.unitCost??0);
+        lots.push({id:uid(),productId,code,expiry,quantity,unitCost,supplier,reason});
+      });
+      if(!lots.length)throw Error('Preencha ao menos um lote da nota para registrar.');
+      d.lots=lots;delete d.supplier;delete d.reason;
     }
     if(action==='quote-save'){for(const helper of ['itemDiscountValue','itemTotal','discountValue','finalTotal','baseCost','plannedSuppliesJson'])delete d[helper];d.items=extractQuoteItems(form);d.discountBps=discountBps(d.discount);d.paymentMethods=values.getAll('paymentMethods');}
     if(action==='quote-product-deliver-save'){

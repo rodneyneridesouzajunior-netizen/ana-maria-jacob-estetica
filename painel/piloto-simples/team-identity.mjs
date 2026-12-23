@@ -2,9 +2,20 @@
 // o aplicativo saber de quem é cada lançamento. Só lê o vínculo oficial já
 // confirmado no servidor; não cria contas, não muda permissões e não altera o
 // cadastro da profissional (a conclusão clínica depende dele intacto).
-import {clinicConfig} from './clinic-domain.mjs';
-import {currentIdentity} from './current-account.mjs';
+import {clinicConfig,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
+import {currentAccount,currentIdentity} from './current-account.mjs';
+import {isConnected,getActorContext} from './runtime-store.mjs';
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+export const SYSTEM_ADMIN_USER_ID='c069aff2-9b81-408d-8dfe-3411f9c9419b';
+
+export function isSystemAdminAccount({actor=getActorContext(),account=currentAccount()}={}){
+  if(actor){
+    if(actor.isSystemAdmin!==true)return false;
+    if(actor.actorId&&String(actor.actorId).toLowerCase()!==SYSTEM_ADMIN_USER_ID)return false;
+    return true;
+  }
+  return Boolean(account?.userId&&String(account.userId).toLowerCase()===SYSTEM_ADMIN_USER_ID);
+}
 
 /** Pessoas que atendem e recebem: profissionais e sócias (secretaria não entra). */
 export function teamProfessionals(state){return clinicConfig(state).professionals.filter(p=>p.role!=='secretaria');}
@@ -46,4 +57,89 @@ export function identityLabel(state,identity=currentIdentity()){
   if(!identity)return '';
   const person=currentProfessional(state,identity);
   return person?(teamLabels(state).get(person.id)||person.name):shortName(identity.accountName,2);
+}
+
+function matchProfessionalBySession(state,{actor,account}={}){
+  const active=teamProfessionals(state).filter(p=>p.active!==false);
+  const email=String(account?.email||'').trim().toLowerCase();
+  if(email){
+    const byPix=active.find(p=>String(p.pixKey||'').trim().toLowerCase()===email);
+    if(byPix)return byPix;
+    if(email.includes('rayane')){const r=active.find(p=>p.id==='prof-rayane-morais'||/rayane/i.test(p.name||''));if(r)return r;}
+    if(email.includes('anamariajacob')){const a=active.find(p=>p.id===DEFAULT_PROFESSIONAL_ID||/ana maria jacob/i.test(p.name||''));if(a)return a;}
+  }
+  const actorName=String(actor?.actorName||'').trim().toLowerCase();
+  if(actorName){
+    const byName=active.find(p=>{
+      const n=String(p.name||'').trim().toLowerCase(),l=String(p.legalName||'').trim().toLowerCase();
+      return n===actorName||l===actorName||(actorName.includes('rayane')&&/rayane/i.test(n))||(actorName.includes('ana maria')&&/ana maria/i.test(n));
+    });
+    if(byName)return byName;
+  }
+  return null;
+}
+
+/**
+ * Quando uma doutora (não-admin) está logada no app conectado, trava a visão
+ * de dados e o painel exclusivamente no perfil dela. Neri (Admin) e modo local retornam ''.
+ */
+export function lockedDoctorId(state,{connected=isConnected(),actor=getActorContext(),account=currentAccount(),identity=currentIdentity()}={}){
+  if(!connected||!state||isSystemAdminAccount({actor,account}))return '';
+  const prof=currentProfessional(state,identity)||matchProfessionalBySession(state,{actor,account});
+  return prof?.id||'';
+}
+
+export function resolveShellIdentity(state,{connected=isConnected(),actor=getActorContext(),account=currentAccount(),identity=currentIdentity()}={}){
+  if(!connected||!state)return null;
+  if(isSystemAdminAccount({actor,account})){
+    return{
+      mode:'admin',
+      professionalId:'',
+      logoSrc:'assets/logo.png',
+      logoAlt:'Gestão Clínica — Dra. Ana Maria Jacob & Dra. Rayane Morais',
+      logoWidth:1672,
+      logoHeight:941,
+      caption:'ADMINISTRAÇÃO GERAL',
+      clinicTitle:'Gestão Clínica · Neri',
+      crumbRoot:'Gestão Clínica ',
+      footer:'Gestão Clínica Integrada · Dra. Ana Maria Jacob & Dra. Rayane Morais',
+      docTitle:'Gestão Clínica · Admin',
+    };
+  }
+  const person=currentProfessional(state,identity)||matchProfessionalBySession(state,{actor,account});
+  if(!person)return null;
+  const isRayane=person.id==='prof-rayane-morais'||/rayane/i.test(person.name||'');
+  if(isRayane){
+    const title=/^dr\.?a?\b/i.test(person.name||'')?person.name:'Dra. Rayane Morais';
+    const council=person.councilCredential||'COREN/MG 503.414';
+    return{
+      mode:'rayane',
+      professionalId:person.id,
+      logoSrc:'assets/logo-rayane.png',
+      logoAlt:`${title} — Harmonização Facial e Estética Regenerativa`,
+      logoWidth:1519,
+      logoHeight:735,
+      caption:'CONSULTÓRIO',
+      clinicTitle:title,
+      crumbRoot:`${title} `,
+      footer:`${title} · Harmonização Facial e Estética Regenerativa · ${council}`,
+      docTitle:`${title} · Clínica`,
+    };
+  }
+  const rawName=person.name||'Dra. Ana Maria Jacob';
+  const title=/^dr\.?a?\b/i.test(rawName)?rawName:`Dra. ${rawName}`;
+  const council=person.councilCredential||'CRF/MG 40880';
+  return{
+    mode:'ana',
+    professionalId:person.id,
+    logoSrc:'assets/logo.png',
+    logoAlt:`${title} — Estética Avançada`,
+    logoWidth:1672,
+    logoHeight:941,
+    caption:'CONSULTÓRIO',
+    clinicTitle:title,
+    crumbRoot:`${title} `,
+    footer:`${title} · Estética Avançada · ${council}`,
+    docTitle:`${title} · Clínica`,
+  };
 }
