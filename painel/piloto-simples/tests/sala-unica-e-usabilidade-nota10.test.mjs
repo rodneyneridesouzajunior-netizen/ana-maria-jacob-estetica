@@ -12,8 +12,11 @@ import {
 import {
   SYSTEM_ADMIN_USER_ID,
   lockedDoctorId,
+  activeClinicDoctorId,
   resolveShellIdentity,
+  setAdminClinicPreview,
 } from '../team-identity.mjs';
+import {projectDoctorWorkspace} from '../doctor-workspace.mjs';
 import {configureAccount, configureIdentity, clearAccount} from '../current-account.mjs';
 import {renderFinancePage} from '../finance-ui.mjs';
 import {homeData, renderHome} from '../home.mjs';
@@ -355,7 +358,19 @@ test('Virada automática de interface e isolamento total por login (Dra. Rayane 
   assert.equal(lockedDoctorId(s, {connected: true, actor: adminActor}), '');
   const adminShell = resolveShellIdentity(s, {connected: true, actor: adminActor});
   assert.equal(adminShell.mode, 'admin');
-  assert.equal(adminShell.clinicTitle, 'Gestão Clínica · Neri');
+  assert.equal(adminShell.dualLogo, true);
+  assert.equal(adminShell.isAdmin, true);
+  assert.equal(adminShell.clinicTitle, 'Dra. Ana & Dra. Rayane');
+
+  // Admin alternando para visualizar a interface da Dra. Rayane sem sair do próprio login!
+  setAdminClinicPreview('prof-rayane-morais');
+  assert.equal(activeClinicDoctorId(s, {connected: true, actor: adminActor}), 'prof-rayane-morais');
+  const adminAsRayane = resolveShellIdentity(s, {connected: true, actor: adminActor});
+  assert.equal(adminAsRayane.mode, 'rayane');
+  assert.equal(adminAsRayane.isAdmin, true);
+  assert.equal(adminAsRayane.logoSrc, 'assets/logo-rayane.png');
+  assert.equal(adminAsRayane.clinicTitle, 'Dra. Rayane Morais');
+  setAdminClinicPreview('');
 
   const adminFin = renderFinancePage(s, {period: 'month', today: TODAY, connected: true});
   assert.match(adminFin, /finance-team-bar/);
@@ -399,8 +414,64 @@ test('Usabilidade > 9,5: Entrada rápida de nota com múltiplos lotes, Estúdio 
     },
     {mutate: async fn => fn(s)},
   );
-  assert.equal(s.stockLots.length, 2);
-  assert.equal(s.stockMovements.length, 2);
+  // Isolamento 100% do Catálogo, Produtos, Procedimentos e Lotes de Estoque entre Dra. Ana e Dra. Rayane!
+  const rayCatalogProds = catalogPage(s, {section: 'products', query: '', status: 'all'}, {doctorId: 'prof-rayane-morais'});
+  assert.doesNotMatch(rayCatalogProds, /Nabota 100U/);
+  assert.doesNotMatch(rayCatalogProds, /Restylane 1mL/);
+
+  const rayCatalogLots = catalogPage(s, {section: 'stock', query: '', status: 'all', stockMode: 'lots'}, {doctorId: 'prof-rayane-morais'});
+  assert.doesNotMatch(rayCatalogLots, /NAB2601/);
+  assert.doesNotMatch(rayCatalogLots, /RES2602/);
+
+  const anaCatalogProds = catalogPage(s, {section: 'products', query: '', status: 'all'}, {doctorId: 'amj-principal'});
+  assert.match(anaCatalogProds, /Nabota 100U/);
+  assert.match(anaCatalogProds, /Restylane 1mL/);
+
+  // Dra. Rayane cadastra seu próprio produto e seu próprio lote sem cruzar com o estoque da Dra. Ana
+  await handleOperationsAction(
+    'product-save',
+    {
+      operationId: 'op-prod-ray-1',
+      today: TODAY,
+      now: '2026-10-15T11:10:00Z',
+      id: 'prod-ray-sculp',
+      name: 'Sculptra Exclusivo Rayane',
+      brand: 'Galderma',
+      unit: 'un',
+      packageQuantity: 1,
+      minStock: 1,
+      unitCost: 95000,
+      usage: 'applied',
+      active: true,
+    },
+    {activeDoctorId: 'prof-rayane-morais', mutate: async fn => fn(s)},
+  );
+  await handleOperationsAction(
+    'lot-save',
+    {
+      operationId: 'op-lot-ray-1',
+      today: TODAY,
+      now: '2026-10-15T11:11:00Z',
+      id: 'lot-ray-1',
+      productId: 'prod-ray-sculp',
+      code: 'RAYSCU01',
+      expiry: '2027-12-01',
+      quantity: '3',
+      unitCost: 95000,
+      supplier: 'Galderma',
+      reason: 'Compra Dra. Rayane',
+    },
+    {activeDoctorId: 'prof-rayane-morais', mutate: async fn => fn(s)},
+  );
+
+  const rayScoped = projectDoctorWorkspace(s, 'prof-rayane-morais');
+  assert.deepEqual(rayScoped.products.map(p => p.name), ['Sculptra Exclusivo Rayane']);
+  assert.deepEqual(rayScoped.stockLots.map(l => l.code), ['RAYSCU01']);
+  assert.equal(rayScoped.procedures.length, 0);
+
+  const anaScoped = projectDoctorWorkspace(s, 'amj-principal');
+  assert.equal(anaScoped.products.some(p => p.name === 'Sculptra Exclusivo Rayane'), false);
+  assert.equal(anaScoped.stockLots.some(l => l.code === 'RAYSCU01'), false);
   assert.doesNotThrow(() => validateBackupState(s));
 
   // Estúdio Instagram: controles finos recolhidos em <details class="ig-fine-details"> + botão rápido para prévia

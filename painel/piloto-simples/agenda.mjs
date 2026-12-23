@@ -3,7 +3,7 @@ import {isConnected} from './runtime-store.mjs';
 import {clinicConfig,effectiveProfessional,validDate} from './clinic-domain.mjs';
 import {APPOINTMENT_COLORS} from './visit-workflow.mjs';
 import {whatsappAppointmentReminder} from './whatsapp-link.mjs';
-import {lockedDoctorId,shortName} from './team-identity.mjs';
+import {lockedDoctorId,activeClinicDoctorId,shortName} from './team-identity.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const normalized=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
@@ -68,7 +68,7 @@ export function getAgendaData(state,options={},now=new Date()){
   const words=normalized(selection.query).trim().split(/\s+/).filter(Boolean);
   const all=appointments.filter(item=>civil(item.date)).map(item=>{const tone=serviceTone(item.appointmentType||item.service),person=people.get(item.patientId);return {...item,patientName:person?.name||'Paciente indisponível',patientPhone:person?.phone||'',professionalName:professionals.get(effectiveProfessional(item))?.name||'Profissional indisponível',effectiveProfessionalId:effectiveProfessional(item),tone,typeLabel:item.appointmentType||({avaliacao:'Avaliação',retorno:'Retorno',procedimento:'Atendimento'}[tone]),color:APPOINTMENT_COLORS.includes(item.color)?item.color:'auto'};});
   const connected=options?.connected!==undefined?Boolean(options.connected):isConnected();
-  const lockedId=lockedDoctorId(state,{connected});
+  const lockedId=options?.lockedId!==undefined?String(options.lockedId||''):(activeClinicDoctorId(state,{connected})||lockedDoctorId(state,{connected}));
   const matchesStatus=item=>selection.status?item.status===selection.status:
     (selection.view!=='upcoming'||['agendado','confirmado'].includes(item.status));
   const searchableText=item=>(lockedId&&item.effectiveProfessionalId!==lockedId)?`sala reservada ${item.professionalName}`:`${item.patientName} ${item.service||''} ${item.typeLabel}`;

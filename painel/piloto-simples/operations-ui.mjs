@@ -7,7 +7,8 @@ import {parseMoney,parseUnits,unitsText,bpsText,decimalText,discountFromAmount,d
 import {isConnected} from './runtime-store.mjs';
 import {saveExpense,payExpense} from './finance-domain.mjs';
 import {professionalBrand,attendingProfessionals,professionalName,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
-import {currentProfessional,isTeam,lockedDoctorId} from './team-identity.mjs';
+import {currentProfessional,isTeam,lockedDoctorId,activeClinicDoctorId} from './team-identity.mjs';
+import {projectDoctorWorkspace} from './doctor-workspace.mjs';
 const formatPhoneBR=raw=>{const d=String(raw||'').replace(/\D/g,''),local=d.startsWith('55')&&d.length>=12?d.slice(2):d;return local.length===11?`(${local.slice(0,2)}) ${local.slice(2,7)}-${local.slice(7)}`:local.length===10?`(${local.slice(0,2)}) ${local.slice(2,6)}-${local.slice(6)}`:String(raw||'').trim();};
 const modeText=(local,connected)=>isConnected()?connected:local;
 // The main consent is already required. Hide only its redundant checkbox,
@@ -62,7 +63,16 @@ export const STANDARD_PROCEDURES=Object.freeze([
 ].map(([id,name,category,emoji,recordMode,duration,consentTemplateId])=>Object.freeze({id,name,category,emoji,recordMode,duration,consentTemplateId})));
 const foldName=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 /** Padrões que ainda não existem (por id ou por nome igual) e cujo termo já está nos modelos da clínica. */
-export function missingStandardProcedures(state){const have=new Set((state.procedures||[]).flatMap(p=>[p.id,foldName(p.name)]));const templates=new Set((state.documentTemplates||[]).filter(t=>t.kind==='termo').map(t=>t.id));const names=(state.procedures||[]).map(p=>foldName(p.name));return STANDARD_PROCEDURES.filter(p=>!have.has(p.id)&&!names.some(n=>n===foldName(p.name)||n.startsWith(foldName(p.name)+' '))&&templates.has(p.consentTemplateId));}
+export function missingStandardProcedures(state,doctorId=activeClinicDoctorId(state)){
+  const scoped=doctorId?projectDoctorWorkspace(state,doctorId):state;
+  const have=new Set((scoped.procedures||[]).flatMap(p=>[p.id,foldName(p.name)]));
+  const templates=new Set((state.documentTemplates||[]).filter(t=>t.kind==='termo').map(t=>t.id));
+  const names=(scoped.procedures||[]).map(p=>foldName(p.name));
+  const prefix=doctorId&&doctorId!==DEFAULT_PROFESSIONAL_ID?`${doctorId}:`:'';
+  return STANDARD_PROCEDURES
+    .filter(p=>!have.has(prefix+p.id)&&!have.has(p.id)&&!names.some(n=>n===foldName(p.name)||n.startsWith(foldName(p.name)+' '))&&templates.has(p.consentTemplateId))
+    .map(p=>({...p,id:prefix+p.id,...(doctorId?{professionalId:doctorId}:{})}));
+}
 
 const attr=(name,value)=>`${name}="${esc(value)}"`;
 const input=(name,label,value='',type='text',extra='')=>`<label class="op-field"><span>${esc(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
@@ -168,7 +178,7 @@ function renderStockExecutiveCards(s,today=dateKey()){
   </section>`;
 }
 
-export function renderOperationsPage(route,state,options={}){if(route==='catalogo')return catalogPage(state);if(route==='orcamentos')return quotesPage(state,options);return '';}
+export function renderOperationsPage(route,state,options={}){if(route==='catalogo')return catalogPage(state,catalogView,options);if(route==='orcamentos')return quotesPage(state,options);return '';}
 const catalogView={section:'overview',query:'',status:'all',stockMode:'lots'};
 const catalogSections={procedures:{title:'Procedimentos',intro:'Valores, duração, insumos padrão e registro de cada atendimento.',add:'Adicionar procedimento',action:'procedure-new',icon:'✦'},products:{title:'Produtos',intro:'Produtos, embalagens, estoque mínimo e custos por unidade.',add:'Adicionar produto',action:'product-new',icon:'◈'},stock:{title:'Estoque',intro:'Visão executiva, frascos abertos, ordem de vencimento e rastreabilidade por lote.',add:'Novo lote',action:'lot-new',icon:'▤'}};
 const recordLabels={injectable:'Com aplicação injetável',non_injectable:'Sem aplicação injetável',simple:'Registro simples'};
@@ -228,7 +238,9 @@ function procedureDefaultSuppliesText(s,proc){
   return proc.defaultSupplies.map(sup=>{const p=products.find(x=>x.id===sup.productId);return `${p?.name||'Produto'} (${number(sup.quantity)} ${sup.unit})`;}).join(' + ');
 }
 
-export function renderCatalogList(s,view){
+export function renderCatalogList(rawState,view,options={}){
+  const activeId=options?.doctorId!==undefined?options.doctorId:activeClinicDoctorId(rawState,options);
+  const s=activeId?projectDoctorWorkspace(rawState,activeId):rawState;
   const section=view.section,today=dateKey();
   if(section==='stock'&&view.stockMode==='products'){
     const items=filterStockByProduct(s,view.query,view.status,today);
@@ -278,7 +290,7 @@ export function renderCatalogList(s,view){
   }
   return `<p class="catalog-result-count" role="status">${items.length} ${items.length===1?'registro':'registros'}</p><div class="table-wrap"><table><thead><tr>${columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
-export function catalogPage(s,view=catalogView){const current=catalogSections[view.section];
+export function catalogPage(rawState,view=catalogView,options={}){const activeId=options?.doctorId!==undefined?options.doctorId:activeClinicDoctorId(rawState,options),s=activeId?projectDoctorWorkspace(rawState,activeId):rawState,current=catalogSections[view.section];
   if(!current)return `<div class="operations-root catalog-root" data-op-route="catalogo">${heading('Catálogo','Tudo o que você precisa para organizar os atendimentos.')}<div class="catalog-landing">${Object.entries(catalogSections).map(([key,c])=>{const list=key==='procedures'?s.procedures||[]:key==='products'?s.products||[]:s.stockLots||[],count=key==='stock'?list.length:list.filter(x=>x.active!==false).length;return `<button class="catalog-entry" type="button" data-op="catalog-open" data-id="${key}"><span class="catalog-entry-icon" aria-hidden="true">${c.icon}</span><span class="catalog-entry-copy"><strong>${c.title}</strong><span>${c.intro}</span><small>${count} ${key==='stock'?'lotes cadastrados':'cadastros ativos'}</small></span><span class="catalog-entry-arrow" aria-hidden="true">↗</span></button>`;}).join('')}</div><p class="catalog-local-note">${modeText('Versão em testes · dados de demonstração salvos neste navegador.','Gravações confirmadas no servidor da clínica.')}</p></div>`;
   const stockMode=view.stockMode||'lots';
   const filters=view.section==='stock'
@@ -287,7 +299,7 @@ export function catalogPage(s,view=catalogView){const current=catalogSections[vi
       :[{value:'all',label:'Todos os lotes'},{value:'available',label:'Com saldo e válidos'},{value:'open',label:'Frascos em uso'},{value:'expiring',label:'Vencendo em até 60 dias'},{value:'expired',label:'Vencidos'},{value:'empty',label:'Sem saldo'}])
     :[{value:'all',label:'Ativos e inativos'},{value:'active',label:'Somente ativos'},{value:'inactive',label:'Somente inativos'}];
   const stockHeader=view.section==='stock'?`${renderStockExecutiveCards(s)}<div class="stock-mode-bar"><div class="stock-mode-switch" role="group" aria-label="Modo de visualização do estoque">${button('Visão por Produto (somada)','stock-mode','products',`aria-pressed="${stockMode==='products'}"`,stockMode==='products'?'stock-mode-btn active':'stock-mode-btn')}${button('Visão por Lotes (ordem de vencimento)','stock-mode','lots',`aria-pressed="${stockMode!=='products'}"`,stockMode!=='products'?'stock-mode-btn active':'stock-mode-btn')}</div><div class="op-actions">${button('Exportar posição atual (CSV)','stock-position-export')}</div></div>`:'';
-  return `<div class="operations-root catalog-root" data-op-route="catalogo"><nav class="catalog-nav" aria-label="Seções do catálogo">${button('← Catálogo','catalog-open','overview','','catalog-text-button')}${Object.entries(catalogSections).map(([key,c])=>button(c.title,'catalog-open',key,key===view.section?'aria-current="page"':'','catalog-tab')).join('')}</nav>${heading(current.title,current.intro,button('Atualizar','catalog-refresh')+button('Como cadastrar','catalog-help',view.section)+(view.section==='procedures'&&missingStandardProcedures(s).length?button('Adicionar procedimentos padrão ('+missingStandardProcedures(s).length+')','procedures-standard'):'')+(view.section==='stock'?button('Entrada rápida (nota)','lot-batch-new'):'')+button(current.add,current.action,'','','primary'))}${stockHeader}<section class="card catalog-list"><div class="catalog-toolbar">${input('catalogQuery','Buscar',view.query||'','search','data-catalog-search placeholder="Nome, categoria, marca ou lote…" autocomplete="off"')}${select('catalogStatus','Mostrar',filters,view.status||'all','data-catalog-filter')}</div><div data-catalog-list>${renderCatalogList(s,{...view,stockMode})}</div></section>${view.section==='stock'?stockHistory(s):'<p class="catalog-local-note">Inativar preserva o histórico. Use o filtro para localizar e reativar um cadastro.</p>'}</div>`;
+  return `<div class="operations-root catalog-root" data-op-route="catalogo"><nav class="catalog-nav" aria-label="Seções do catálogo">${button('← Catálogo','catalog-open','overview','','catalog-text-button')}${Object.entries(catalogSections).map(([key,c])=>button(c.title,'catalog-open',key,key===view.section?'aria-current="page"':'','catalog-tab')).join('')}</nav>${heading(current.title,current.intro,button('Atualizar','catalog-refresh')+button('Como cadastrar','catalog-help',view.section)+(view.section==='procedures'&&missingStandardProcedures(s,activeId).length?button('Adicionar procedimentos padrão ('+missingStandardProcedures(s,activeId).length+')','procedures-standard'):'')+(view.section==='stock'?button('Entrada rápida (nota)','lot-batch-new'):'')+button(current.add,current.action,'','','primary'))}${stockHeader}<section class="card catalog-list"><div class="catalog-toolbar">${input('catalogQuery','Buscar',view.query||'','search','data-catalog-search placeholder="Nome, categoria, marca ou lote…" autocomplete="off"')}${select('catalogStatus','Mostrar',filters,view.status||'all','data-catalog-filter')}</div><div data-catalog-list>${renderCatalogList(s,{...view,stockMode},{doctorId:''})}</div></section>${view.section==='stock'?stockHistory(s):'<p class="catalog-local-note">Inativar preserva o histórico. Use o filtro para localizar e reativar um cadastro.</p>'}</div>`;
 }
 
 const paymentLabels={pix:'Pix',credit_card:'Cartão de crédito',boleto:'Boleto'};
@@ -312,14 +324,15 @@ function quoteItemExecutionCell(s,q,item){
   const startBtn=rem>0?`<div class="quote-inline-actions"><button type="button" class="secondary quote-mini-btn" data-action="start-quote-visit" data-quote-id="${esc(q.id)}" data-item-id="${esc(item.id)}" data-patient-id="${esc(q.patientId)}" data-procedure-id="${esc(item.procedureId)}">Iniciar atendimento</button></div>`:'';
   return `<div class="quote-session-progress"><div class="quote-progress-text"><strong>${done} de ${total}</strong> ${total===1?'sessão realizada':'sessões realizadas'} · <span>${rem} ${rem===1?'disponível':'disponíveis'}</span></div><div class="quote-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${pct}%"></span></div>${startBtn}</div>`;
 }
-function quotesPage(s,{patientId='',connected=isConnected()}={}){
+function quotesPage(s,{patientId='',professionalId='',connected=isConnected()}={}){
  const lockedId=lockedDoctorId(s,{connected});
+ const activeProfFilter=lockedId||professionalId||'';
  const quoteProf=q=>{const pat=(s.patients||[]).find(p=>p.id===q.patientId),bill=q.billId?(s.bills||[]).find(b=>b.id===q.billId):null;return q.professionalId||bill?.professionalId||pat?.professionalId||'';};
  const selectedPatient=patientId?(s.patients||[]).find(p=>p.id===patientId&&(!lockedId||!p.professionalId||p.professionalId===lockedId)):null;
  const missingPatient=Boolean(patientId&&!selectedPatient);
  const quotes=missingPatient?[]:(s.quotes||[]).filter(q=>{
    if(patientId&&q.patientId!==patientId)return false;
-   if(lockedId){const qp=quoteProf(q);if(qp&&qp!==lockedId)return false;}
+   if(activeProfFilter){const qp=quoteProf(q);if(qp&&qp!==activeProfFilter)return false;}
    return true;
  });
  const filterBanner=selectedPatient
@@ -853,17 +866,27 @@ export function stockPositionCSVRows(s,today=dateKey()){
 }
 
 // API de ações também utilizável pelo app; dados são objetos simples normalizados pela UI.
-export async function handleOperationsAction(action,data,context){const common={operationId:data.operationId||uid(),now:data.now||new Date().toISOString(),today:data.today||dateKey()},runners={
-  'product-save':s=>saveProduct(s,{...common,data}), 'procedure-save':s=>saveProcedure(s,{...common,data}),
+export async function handleOperationsAction(action,data,context){
+  const activeProf=context?.activeDoctorId||activeClinicDoctorId(context?.getCanonicalState?.()||context?.getState?.()||context?.state)||'';
+  const withOwner=(s,collection,payload)=>{
+    if(!activeProf||payload.professionalId)return payload;
+    const existing=(s[collection]||[]).find(x=>x.id===payload.id);
+    if(existing)return existing.professionalId?{...payload,professionalId:existing.professionalId}:payload;
+    return {...payload,professionalId:activeProf};
+  };
+  const common={operationId:data.operationId||uid(),now:data.now||new Date().toISOString(),today:data.today||dateKey()},runners={
+  'product-save':s=>saveProduct(s,{...common,data:withOwner(s,'products',data)}), 'procedure-save':s=>saveProcedure(s,{...common,data:withOwner(s,'procedures',data)}),
   'catalog-state-save':s=>setCatalogActive(s,{...common,data}),
   'lot-save':s=>{
-    const {financeExpense,...lotData}=data;
+    const {financeExpense,...rawLot}=data;
+    const lotData=withOwner(s,'stockLots',rawLot);
     const lot=receiveLot(s,{...common,data:lotData});
     if(financeExpense){
       const product=(s.products||[]).find(p=>p.id===lot.productId);
+      const expProf=lot.professionalId||product?.professionalId||activeProf||'';
       const description=`Compra de estoque · ${product?.name||'Produto'} · lote ${lot.code}${lot.supplier?' ('+lot.supplier+')':''}`.slice(0,200);
-      const expense=saveExpense(s,{id:common.operationId+':expense',description,amount:financeExpense.amount,dueDate:financeExpense.dueDate||common.today,category:financeExpense.category||'variavel'},{operationId:common.operationId+':expense-op',date:common.today});
-      if(financeExpense.paidNow)payExpense(s,{id:common.operationId+':expense-pay',operationId:common.operationId+':expense-pay-op',expenseId:expense.id,amount:financeExpense.amount,date:financeExpense.paidDate||common.today,method:financeExpense.method||'Pix'});
+      const expense=saveExpense(s,{id:common.operationId+':expense',description,amount:financeExpense.amount,dueDate:financeExpense.dueDate||common.today,category:financeExpense.category||'variavel',...(expProf?{professionalId:expProf}:{})},{operationId:common.operationId+':expense-op',date:common.today});
+      if(financeExpense.paidNow)payExpense(s,{id:common.operationId+':expense-pay',operationId:common.operationId+':expense-pay-op',expenseId:expense.id,amount:financeExpense.amount,date:financeExpense.paidDate||common.today,method:financeExpense.method||'Pix',...(expProf?{paidBy:expProf}:{})});
     }
     return lot;
   },
@@ -871,9 +894,9 @@ export async function handleOperationsAction(action,data,context){const common={
   'lot-batch-save':s=>{
     const items=Array.isArray(data.lots)?data.lots:[];
     if(!items.length)throw Error('Preencha ao menos um lote da nota para registrar.');
-    return items.map((lotData,idx)=>receiveLot(s,{...common,operationId:`${common.operationId}:${idx}`,data:{id:lotData.id||uid(),...lotData}}));
+    return items.map((lotData,idx)=>receiveLot(s,{...common,operationId:`${common.operationId}:${idx}`,data:withOwner(s,'stockLots',{id:lotData.id||uid(),...lotData})}));
   },
-  'quote-save':s=>saveQuote(s,{...common,data}), 'quote-approve-save':s=>approveQuote(s,{...common,...data}),
+  'quote-save':s=>saveQuote(s,{...common,data:withOwner(s,'quotes',data)}), 'quote-approve-save':s=>approveQuote(s,{...common,...data}),
   'quote-cancel-save':s=>cancelQuote(s,{...common,...data}),
   'quote-product-deliver-save':s=>deliverQuoteProduct(s,{...common,...data}),
   'quote-product-delivery-reverse-save':s=>reverseQuoteProductDelivery(s,{...common,...data}),
@@ -927,7 +950,7 @@ export function mountOperations(host,context){mounts.get(host)?.();const control
       form.dataset.unsaved='true';return;
     }
     if(action==='modal-close'){close();return;}
-    if(action==='procedures-standard'){const list=missingStandardProcedures(s);if(!list.length){notify('Todos os procedimentos padrão já estão no catálogo.');return;}if(!confirm('Adicionar '+list.length+' procedimentos ao catálogo, cada um ligado ao seu termo?\n\n'+list.map(p=>'• '+p.name).join('\n')+'\n\nO preço começa em R$ 0,00: defina os valores depois em Editar.'))return;busy=true;try{const now=new Date().toISOString(),today=dateKey();await context.mutate(state=>{for(const p of missingStandardProcedures(state))saveProcedure(state,{operationId:uid(),now,today,data:{id:p.id,name:p.name,category:p.category,emoji:p.emoji,recordMode:p.recordMode,price:0,cost:0,duration:p.duration,returnDays:0,consentTemplateId:p.consentTemplateId,requiredDocumentIds:[p.consentTemplateId],active:true}});});notify(list.length+' procedimentos adicionados. Defina os preços em Editar.');}finally{busy=false;}refreshCatalogList();renderCatalog();return;}
+    if(action==='procedures-standard'){const activeProf=context.activeDoctorId||activeClinicDoctorId(context.getCanonicalState?.()||s)||'';const list=missingStandardProcedures(s,activeProf);if(!list.length){notify('Todos os procedimentos padrão já estão no catálogo.');return;}if(!confirm('Adicionar '+list.length+' procedimentos ao catálogo, cada um ligado ao seu termo?\n\n'+list.map(p=>'• '+p.name).join('\n')+'\n\nO preço começa em R$ 0,00: defina os valores depois em Editar.'))return;busy=true;try{const now=new Date().toISOString(),today=dateKey();await context.mutate(state=>{for(const p of missingStandardProcedures(state,activeProf))saveProcedure(state,{operationId:uid(),now,today,data:{id:p.id,name:p.name,category:p.category,emoji:p.emoji,recordMode:p.recordMode,price:0,cost:0,duration:p.duration,returnDays:0,consentTemplateId:p.consentTemplateId,requiredDocumentIds:[p.consentTemplateId],active:true,...(p.professionalId?{professionalId:p.professionalId}:{})}});});notify(list.length+' procedimentos adicionados. Defina os preços em Editar.');}finally{busy=false;}refreshCatalogList();renderCatalog();return;}
     if(action==='catalog-open'){if(!close())return;catalogView.section=catalogSections[id]?id:'overview';catalogView.query='';catalogView.status='all';renderCatalog();}
     else if(action==='stock-mode'){if(!close())return;catalogView.stockMode=id==='products'?'products':'lots';catalogView.status='all';renderCatalog();}
     else if(action==='stock-filter-product'){if(!close())return;catalogView.stockMode='lots';catalogView.query=id||'';catalogView.status='all';renderCatalog();}

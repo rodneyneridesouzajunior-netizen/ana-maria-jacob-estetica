@@ -4,8 +4,8 @@
   "files": [
     {
       "name": "operations-domain.mjs",
-      "sourceSha256": "66e694f86ba9bdab241d305af5ee8d359994171efd885274348f77adf573e757",
-      "generatedSha256": "2f553746e49c66a8405e9d0efc71cb872cd56952789ad7c8cc75746219906de7",
+      "sourceSha256": "927a62f73689793aa880b04e822bd12e810cba50984fd025c6f296d48a0806a0",
+      "generatedSha256": "cb446aed99f920babaaaf46047ae599aaefe701a4bfa4ad4abd69151bb0b40d8",
       "mode": "exact-copy"
     },
     {

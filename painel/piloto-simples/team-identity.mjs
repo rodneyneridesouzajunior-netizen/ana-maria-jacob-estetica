@@ -7,6 +7,9 @@ import {currentAccount,currentIdentity} from './current-account.mjs';
 import {isConnected,getActorContext} from './runtime-store.mjs';
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 export const SYSTEM_ADMIN_USER_ID='c069aff2-9b81-408d-8dfe-3411f9c9419b';
+let adminPreviewDoctorId='';
+export const getAdminClinicPreview=()=>adminPreviewDoctorId;
+export function setAdminClinicPreview(id){adminPreviewDoctorId=typeof id==='string'&&id!=='all'?id.trim():'';return adminPreviewDoctorId;}
 
 export function isSystemAdminAccount({actor=getActorContext(),account=currentAccount()}={}){
   if(actor){
@@ -89,18 +92,77 @@ export function lockedDoctorId(state,{connected=isConnected(),actor=getActorCont
   return prof?.id||'';
 }
 
-export function resolveShellIdentity(state,{connected=isConnected(),actor=getActorContext(),account=currentAccount(),identity=currentIdentity()}={}){
+export function activeClinicDoctorId(state,{connected=isConnected(),actor=getActorContext(),account=currentAccount(),identity=currentIdentity(),previewDoctorId=adminPreviewDoctorId}={}){
+  if(!connected||!state)return '';
+  const locked=lockedDoctorId(state,{connected,actor,account,identity});
+  if(locked)return locked;
+  if(isSystemAdminAccount({actor,account})&&previewDoctorId){
+    const active=teamProfessionals(state).filter(p=>p.active!==false);
+    if(active.some(p=>p.id===previewDoctorId))return previewDoctorId;
+  }
+  return '';
+}
+
+export function resolveShellIdentity(state,{connected=isConnected(),actor=getActorContext(),account=currentAccount(),identity=currentIdentity(),previewDoctorId=adminPreviewDoctorId}={}){
   if(!connected||!state)return null;
-  if(isSystemAdminAccount({actor,account})){
+  const isAdmin=isSystemAdminAccount({actor,account});
+  const activePeople=teamProfessionals(state).filter(p=>p.active!==false);
+  const buildPersonShell=(person,extra={})=>{
+    const isRayane=person.id==='prof-rayane-morais'||/rayane/i.test(person.name||'');
+    if(isRayane){
+      const title=/^dr\.?a?\b/i.test(person.name||'')?person.name:'Dra. Rayane Morais';
+      const council=person.councilCredential||'COREN/MG 503.414';
+      return{
+        mode:'rayane',
+        isAdmin,
+        previewDoctorId:extra.previewDoctorId||'',
+        professionalId:person.id,
+        logoSrc:'assets/logo-rayane.png',
+        logoAlt:`${title} — Harmonização Facial e Estética Regenerativa`,
+        logoWidth:1519,
+        logoHeight:735,
+        caption:isAdmin?'VISÃO ADMIN · CONSULTÓRIO':'CONSULTÓRIO',
+        clinicTitle:title,
+        crumbRoot:`${title} `,
+        footer:`${title} · Harmonização Facial e Estética Regenerativa · ${council}`,
+        docTitle:`${title} · Clínica`,
+      };
+    }
+    const rawName=person.name||'Dra. Ana Maria Jacob';
+    const title=/^dr\.?a?\b/i.test(rawName)?rawName:`Dra. ${rawName}`;
+    const council=person.councilCredential||'CRF/MG 40880';
+    return{
+      mode:'ana',
+      isAdmin,
+      previewDoctorId:extra.previewDoctorId||'',
+      professionalId:person.id,
+      logoSrc:'assets/logo.png',
+      logoAlt:`${title} — Estética Avançada`,
+      logoWidth:1672,
+      logoHeight:941,
+      caption:isAdmin?'VISÃO ADMIN · CONSULTÓRIO':'CONSULTÓRIO',
+      clinicTitle:title,
+      crumbRoot:`${title} `,
+      footer:`${title} · Estética Avançada · ${council}`,
+      docTitle:`${title} · Clínica`,
+    };
+  };
+  if(isAdmin){
+    const previewPerson=previewDoctorId?activePeople.find(p=>p.id===previewDoctorId):null;
+    if(previewPerson)return buildPersonShell(previewPerson,{previewDoctorId:previewPerson.id});
     return{
       mode:'admin',
+      dualLogo:true,
+      isAdmin:true,
+      previewDoctorId:'',
       professionalId:'',
       logoSrc:'assets/logo.png',
+      secondaryLogoSrc:'assets/logo-rayane.png',
       logoAlt:'Gestão Clínica — Dra. Ana Maria Jacob & Dra. Rayane Morais',
       logoWidth:1672,
       logoHeight:941,
       caption:'ADMINISTRAÇÃO GERAL',
-      clinicTitle:'Gestão Clínica · Neri',
+      clinicTitle:'Dra. Ana & Dra. Rayane',
       crumbRoot:'Gestão Clínica ',
       footer:'Gestão Clínica Integrada · Dra. Ana Maria Jacob & Dra. Rayane Morais',
       docTitle:'Gestão Clínica · Admin',
@@ -108,38 +170,5 @@ export function resolveShellIdentity(state,{connected=isConnected(),actor=getAct
   }
   const person=currentProfessional(state,identity)||matchProfessionalBySession(state,{actor,account});
   if(!person)return null;
-  const isRayane=person.id==='prof-rayane-morais'||/rayane/i.test(person.name||'');
-  if(isRayane){
-    const title=/^dr\.?a?\b/i.test(person.name||'')?person.name:'Dra. Rayane Morais';
-    const council=person.councilCredential||'COREN/MG 503.414';
-    return{
-      mode:'rayane',
-      professionalId:person.id,
-      logoSrc:'assets/logo-rayane.png',
-      logoAlt:`${title} — Harmonização Facial e Estética Regenerativa`,
-      logoWidth:1519,
-      logoHeight:735,
-      caption:'CONSULTÓRIO',
-      clinicTitle:title,
-      crumbRoot:`${title} `,
-      footer:`${title} · Harmonização Facial e Estética Regenerativa · ${council}`,
-      docTitle:`${title} · Clínica`,
-    };
-  }
-  const rawName=person.name||'Dra. Ana Maria Jacob';
-  const title=/^dr\.?a?\b/i.test(rawName)?rawName:`Dra. ${rawName}`;
-  const council=person.councilCredential||'CRF/MG 40880';
-  return{
-    mode:'ana',
-    professionalId:person.id,
-    logoSrc:'assets/logo.png',
-    logoAlt:`${title} — Estética Avançada`,
-    logoWidth:1672,
-    logoHeight:941,
-    caption:'CONSULTÓRIO',
-    clinicTitle:title,
-    crumbRoot:`${title} `,
-    footer:`${title} · Estética Avançada · ${council}`,
-    docTitle:`${title} · Clínica`,
-  };
+  return buildPersonShell(person);
 }
