@@ -1,11 +1,14 @@
-// Estúdio Instagram · Ana Maria Jacob Estética Avançada (Edição Editorial de Luxo)
+// Estúdio Instagram · Edição Editorial Multi-Marca (Dra. Ana Maria Jacob & Dra. Rayane Morais + Modo Limpo)
 // 100% local no navegador (HTML5 Canvas em alta resolução): não altera o banco da clínica,
 // nunca inclui nome de paciente nas artes e exige confirmação de autorização de imagem (LGPD)
 // antes de baixar ou compartilhar composições de Antes e Depois.
 import {dateKey} from './domain.mjs';
-import {attendingProfessionals,getAvailableSlots,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
+import {attendingProfessionals,getAvailableSlots,professionalBrand,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mjs';
+import {currentProfessional,shortName} from './team-identity.mjs';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const CLEAN_STUDIO_BRAND_ID='clean';
+export const RAYANE_PROFESSIONAL_ID='prof-rayane-morais';
 
 const FORMATS={
   feed:{label:'Feed (4:5)',short:'4:5',hint:'1080 × 1350 · Melhor proporção no Feed',w:1080,h:1350},
@@ -28,6 +31,15 @@ const THEMES={
     logoTint:'#7E5B24',fullbleedLogoTint:'#FAF2E4',
     washRgb:'26,18,14',dividerColor:'rgba(234,210,164,0.82)',
     swatch:'#F6F1E9',swatchEdge:'#B48C48',isDark:false,
+  },
+  terracota:{
+    label:'Terracota & Champanhe',
+    bg:'#FAF4E8',bg2:'#F2E5CA',surface:'#FDF9F1',
+    ink:'#2C1E16',muted:'#6E5343',accent:'#8C6245',accentBright:'#D4B07A',
+    line:'rgba(140,98,69,.36)',hairline:'rgba(44,30,22,.14)',
+    logoTint:'#8C6245',fullbleedLogoTint:'#F8EBC0',
+    washRgb:'28,18,13',dividerColor:'rgba(248,235,192,0.84)',
+    swatch:'#F8EBC0',swatchEdge:'#8C6245',isDark:false,
   },
   noir:{
     label:'Noir Editorial',
@@ -132,10 +144,88 @@ function patientPhotos(state,patientId){
   return items;
 }
 
-function nextAvailableDaysText(state){
+export function studioBrandChoices(state){
+  const list=attendingProfessionals(state);
+  const items=[];
+  const ana=list.find(p=>p.id===DEFAULT_PROFESSIONAL_ID)||{id:DEFAULT_PROFESSIONAL_ID,name:'Dra. Ana Maria Jacob'};
+  items.push({id:ana.id,label:/^dr\.?a?\b/i.test(ana.name||'')?shortName(ana.name):'Dra. Ana',hint:'Logo e @anamariajacob'});
+  for(const p of list){
+    if(p.id===ana.id)continue;
+    const pb=professionalBrand(state,p.id);
+    items.push({id:p.id,label:shortName(p.name)||p.name,hint:`Logo e ${pb.instagram||'marca própria'}`});
+  }
+  if(!items.some(i=>i.id===RAYANE_PROFESSIONAL_ID)){
+    items.push({id:RAYANE_PROFESSIONAL_ID,label:'Dra. Rayane',hint:'Logo e @rayanemoraisestetica'});
+  }
+  items.push({id:CLEAN_STUDIO_BRAND_ID,label:'Sem logomarca',hint:'Arte limpa, sem logo nem @'});
+  return items;
+}
+
+export function resolveStudioBrand(state,brandId=DEFAULT_PROFESSIONAL_ID){
+  if(brandId===CLEAN_STUDIO_BRAND_ID){
+    const fallbackProf=currentProfessional(state)?.id||attendingProfessionals(state)[0]?.id||DEFAULT_PROFESSIONAL_ID;
+    return{
+      id:CLEAN_STUDIO_BRAND_ID,
+      isClean:true,
+      isRayane:false,
+      professionalId:fallbackProf,
+      authorName:'',
+      displayName:'Arte limpa',
+      fullSignature:'',
+      handle:'',
+      handleUpper:'',
+      specialtyUpper:'ESTÉTICA AVANÇADA',
+      defaultTheme:'champagne',
+      fileSlug:'arte-limpa',
+    };
+  }
+  const targetId=brandId||DEFAULT_PROFESSIONAL_ID;
+  const pb=professionalBrand(state,targetId);
+  const isRayane=targetId===RAYANE_PROFESSIONAL_ID||pb.id===RAYANE_PROFESSIONAL_ID||/rayane/i.test(`${pb.name||''} ${pb.brandName||''}`);
+  if(isRayane){
+    const rawHandle=pb.instagram&&pb.instagram!=='@anamariajacob'?pb.instagram:'@rayanemoraisestetica';
+    const handle=rawHandle.startsWith('@')?rawHandle:'@'+rawHandle;
+    const authorName=pb.name&&!/ana maria jacob/i.test(pb.name)?pb.name:'Dra. Rayane Morais';
+    return{
+      id:RAYANE_PROFESSIONAL_ID,
+      isClean:false,
+      isRayane:true,
+      professionalId:pb.id===RAYANE_PROFESSIONAL_ID?pb.id:RAYANE_PROFESSIONAL_ID,
+      authorName,
+      displayName:authorName,
+      fullSignature:`${authorName} · Estética Regenerativa`,
+      handle,
+      handleUpper:handle.toUpperCase(),
+      specialtyUpper:'ESTÉTICA REGENERATIVA',
+      defaultTheme:'terracota',
+      fileSlug:'dra-rayane-morais',
+    };
+  }
+  const rawHandle=pb.instagram||'@anamariajacob';
+  const handle=rawHandle.startsWith('@')?rawHandle:'@'+rawHandle;
+  const rawName=pb.name||'Dra. Ana Maria Jacob';
+  const authorName=/^dr\.?a?\b/i.test(rawName)?rawName:`Dra. ${rawName}`;
+  return{
+    id:DEFAULT_PROFESSIONAL_ID,
+    isClean:false,
+    isRayane:false,
+    professionalId:DEFAULT_PROFESSIONAL_ID,
+    authorName,
+    displayName:authorName,
+    fullSignature:`${authorName} · Estética Avançada`,
+    handle,
+    handleUpper:handle.toUpperCase(),
+    specialtyUpper:'ESTÉTICA AVANÇADA',
+    defaultTheme:'champagne',
+    fileSlug:'dra-ana-maria-jacob',
+  };
+}
+
+export function nextAvailableDaysText(state,professionalId=''){
   const today=dateKey();
   const base=new Date(today+'T12:00:00');
-  const prof=attendingProfessionals(state)[0]?.id||DEFAULT_PROFESSIONAL_ID;
+  const requested=professionalId&&professionalId!==CLEAN_STUDIO_BRAND_ID?professionalId:'';
+  const prof=requested||currentProfessional(state)?.id||attendingProfessionals(state)[0]?.id||DEFAULT_PROFESSIONAL_ID;
   const lines=[];
   for(let offset=0;offset<14&&lines.length<5;offset++){
     const d=new Date(base);
@@ -151,32 +241,40 @@ function nextAvailableDaysText(state){
     lines.push(`${cap} ${dayLabel} · ${sample.join(' · ')}`);
   }
   if(!lines.length){
+    if(prof===RAYANE_PROFESSIONAL_ID){
+      return 'Segunda · 09:00 · 11:30 · 18:00 · 20:00\nTerça · 08:30 · 17:30 · 19:30\nQuinta · 09:00 · 12:00 · 18:30\nSexta · 10:00 · 17:00 · 19:00';
+    }
     return 'Terça · 09:30 · 14:00 · 16:30\nQuarta · 10:00 · 15:00\nQuinta · 09:00 · 13:30 · 17:00\nSexta · 10:30 · 14:30';
   }
   return lines.join('\n');
 }
 
-function captionFor(draft){
-  const handle='@anamariajacob';
+export function captionFor(draft,state=null){
+  const brand=resolveStudioBrand(state,draft.brandId);
+  const handle=brand.handle;
+  const placeLine=brand.isClean?'Betim/MG':`Betim/MG · ${brand.authorName}`;
+  const placeHandleLine=brand.isClean?'Betim/MG':`Betim/MG · ${handle}`;
+  const tagMain=brand.isRayane?'#esteticaregenerativa #harmonizacaofacial':'#esteticaavancada #naturalidade';
+  const handlePrefix=handle?`${handle} `:'';
   if(draft.mode==='before_after'){
-    const title=draft.title.trim()||'Estética Avançada';
-    return `${title} — naturalidade, técnica e cuidado em cada detalhe.\n\nCada rosto é único e todo protocolo começa por uma avaliação individualizada em consultório.\n\n• Agende sua avaliação pelo link na bio ou WhatsApp.\n• Betim/MG · Ana Maria Jacob\n\n*Resultados individuais variam conforme avaliação clínica. Imagem publicada com autorização expressa da paciente.*\n\n${handle} #esteticaavancada #naturalidade #betim`;
+    const title=(draft.title||'').trim()||(brand.isRayane?'Harmonização & Estética Regenerativa':'Estética Avançada');
+    return `${title} — naturalidade, técnica e cuidado em cada detalhe.\n\nCada rosto é único e todo protocolo começa por uma avaliação individualizada em consultório.\n\n• Agende sua avaliação pelo link na bio ou WhatsApp.\n• ${placeLine}\n\n*Resultados individuais variam conforme avaliação clínica. Imagem publicada com autorização expressa da paciente.*\n\n${handlePrefix}${tagMain} #betim`;
   }
   if(draft.mode==='slots'){
-    return `Agenda da semana aberta ✨\n\nSeparamos os horários disponíveis para avaliação e atendimento na clínica. Escolha o melhor momento para cuidar de você.\n\n• Reserve seu horário pelo link na bio ou WhatsApp.\n• Betim/MG · ${handle}\n\n#agendadasemana #esteticaavancada #betim`;
+    return `Agenda da semana aberta ✨\n\nSeparamos os horários disponíveis para avaliação e atendimento${brand.isClean?'':' com '+brand.authorName}. Escolha o melhor momento para cuidar de você.\n\n• Reserve seu horário pelo link na bio ou WhatsApp.\n• ${placeHandleLine}\n\n#agendadasemana ${tagMain} #betim`;
   }
   if(draft.mode==='procedure'){
-    const title=draft.title.trim()||'Cuidado Personalizado';
-    return `${title} ✨\n\n${draft.bullet1?`• ${draft.bullet1}\n`:''}${draft.bullet2?`• ${draft.bullet2}\n`:''}${draft.bullet3?`• ${draft.bullet3}\n`:''}\nAgende sua avaliação individual pelo link na bio para entender o que faz sentido para você.\n\nBetim/MG · ${handle} #esteticaavancada`;
+    const title=(draft.title||'').trim()||'Cuidado Personalizado';
+    return `${title} ✨\n\n${draft.bullet1?`• ${draft.bullet1}\n`:''}${draft.bullet2?`• ${draft.bullet2}\n`:''}${draft.bullet3?`• ${draft.bullet3}\n`:''}\nAgende sua avaliação individual pelo link na bio para entender o que faz sentido para você.\n\n${placeHandleLine} ${tagMain}`;
   }
   if(draft.mode==='storytelling'){
     const rawHook=draft.storySubmode==='reels_cover'?(draft.reelsHeadline||draft.storySlide1):draft.storySlide1;
     const hook=stripOuterQuotes(rawHook)||'Voltar a se olhar com carinho no espelho';
     const care=ensureSentence(stripOuterQuotes(draft.storySlide2));
     const impact=ensureSentence(draft.storySlide3);
-    return `“${hook}” ✨\n\nPor trás de cada protocolo bem indicado existe uma história real de autoestima, escuta e acolhimento.\n\n${care?`${care}\n\n`:''}${impact?`${impact}\n\n`:''}• Agende sua avaliação individualizada pelo link na bio ou WhatsApp.\n• Betim/MG · Ana Maria Jacob\n\n*Relato real compartilhado sem identificação para proteção integral da privacidade (LGPD). Resultados são individuais e dependem de avaliação clínica.*\n\n${handle} #historiasreais #autoestima #esteticaavancada #naturalidade #betim`;
+    return `“${hook}” ✨\n\nPor trás de cada protocolo bem indicado existe uma história real de autoestima, escuta e acolhimento.\n\n${care?`${care}\n\n`:''}${impact?`${impact}\n\n`:''}• Agende sua avaliação individualizada pelo link na bio ou WhatsApp.\n• ${placeLine}\n\n*Relato real compartilhado sem identificação para proteção integral da privacidade (LGPD). Resultados são individuais e dependem de avaliação clínica.*\n\n${handlePrefix}#historiasreais #autoestima ${tagMain} #betim`;
   }
-  return `${draft.quoteText.trim()||'Beleza natural se constrói com técnica, calma e olhar individual.'}\n\n• Agende sua avaliação pelo link na bio.\n• Betim/MG · ${handle}`;
+  return `${(draft.quoteText||'').trim()||'Beleza natural se constrói com técnica, calma e olhar individual.'}\n\n• Agende sua avaliação pelo link na bio.\n• ${placeHandleLine}`;
 }
 
 function spokenScriptFor(draft){
@@ -352,19 +450,23 @@ function drawCoverPhoto(ctx,img,box,frame,{placeholder='Adicionar foto',isDark=f
   ctx.restore();
 }
 
-function drawCroppedLogo(ctx,trimmed,cx,topY,targetH,{tint='original',opacity=1,shadow=false}={}){
+function drawCroppedLogo(ctx,trimmed,cx,topY,targetH,{tint='original',opacity=1,shadow=false,fallbackText='DRA. ANA MARIA JACOB',skip=false}={}){
+  if(skip||opacity<=0)return 0;
   if(!trimmed){
+    if(!fallbackText)return 0;
     ctx.save();
     ctx.globalAlpha=opacity;
     ctx.fillStyle=tint==='original'?'#8B6420':tint;
-    ctx.font='500 40px Cormorant, Georgia, serif';
+    ctx.font='500 38px Cormorant, Georgia, serif';
     ctx.textBaseline='top';
-    drawTrackedText(ctx,'ANA MARIA JACOB',cx,topY,6,'center');
+    drawTrackedText(ctx,fallbackText,cx,topY,5,'center');
     ctx.restore();
     return 44;
   }
   const src=getTintedLogo(trimmed,tint);
-  const w=targetH*(trimmed.w/trimmed.h);
+  const maxW=Math.round((ctx.canvas?.width||1080)*0.72);
+  let w=targetH*(trimmed.w/trimmed.h),h=targetH;
+  if(w>maxW){const ratio=maxW/w;w=maxW;h=Math.round(targetH*ratio);}
   ctx.save();
   ctx.globalAlpha=opacity;
   if(shadow){
@@ -372,9 +474,14 @@ function drawCroppedLogo(ctx,trimmed,cx,topY,targetH,{tint='original',opacity=1,
     ctx.shadowBlur=18;
     ctx.shadowOffsetY=3;
   }
-  ctx.drawImage(src,cx-w/2,topY,w,targetH);
+  ctx.drawImage(src,cx-w/2,topY+(targetH-h)/2,w,h);
   ctx.restore();
   return targetH;
+}
+
+function activeTrimmedLogo(assets,brand){
+  if(brand.isClean)return null;
+  return brand.isRayane?(assets.rayaneLogoTrimmed||null):assets.logoTrimmed;
 }
 
 function computeBeforeAfterBoxes(draft,W,H){
@@ -527,11 +634,13 @@ function drawGuidePill(ctx,text,cx,cy){
   ctx.restore();
 }
 
-function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
+function paintStorySequenceSlide(ctx,W,H,draft,assets,theme,brand){
   applyPaperTexture(ctx,W,H,draft.texture);
   const slide=Math.max(1,Math.min(4,Number(draft.storySlide)||1));
   const m=48;
   const pad=96;
+  const logoImg=activeTrimmedLogo(assets,brand);
+  const logoOpts={tint:theme.logoTint,opacity:draft.logoOpacity,fallbackText:brand.authorName.toUpperCase(),skip:brand.isClean};
 
   // Moldura arquitetônica de alta costura
   ctx.strokeStyle=theme.line;
@@ -558,7 +667,7 @@ function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
   let interactiveBoxes=null;
 
   if(slide===1){
-    drawCroppedLogo(ctx,assets.logoTrimmed,W/2,264,136,{tint:theme.logoTint,opacity:draft.logoOpacity});
+    drawCroppedLogo(ctx,logoImg,W/2,264,136,logoOpts);
     ctx.fillStyle=theme.muted;
     ctx.font='500 16px Poppins, sans-serif';
     ctx.textBaseline='top';
@@ -597,11 +706,13 @@ function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
     ctx.fillStyle=theme.accent;
     ctx.font='500 17px Poppins, sans-serif';
     drawTrackedText(ctx,'TOQUE PARA CONTINUAR A HISTÓRIA  →',W/2,1690,4,'center');
-    ctx.fillStyle=theme.muted;
-    ctx.font='500 17px Poppins, sans-serif';
-    drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1744,6,'center');
+    if(!brand.isClean){
+      ctx.fillStyle=theme.muted;
+      ctx.font='500 17px Poppins, sans-serif';
+      drawTrackedText(ctx,brand.handleUpper,W/2,1744,6,'center');
+    }
   }else if(slide===2){
-    drawCroppedLogo(ctx,assets.logoTrimmed,W/2,264,128,{tint:theme.logoTint,opacity:draft.logoOpacity});
+    drawCroppedLogo(ctx,logoImg,W/2,264,128,logoOpts);
     ctx.fillStyle=theme.muted;
     ctx.font='500 16px Poppins, sans-serif';
     ctx.textBaseline='top';
@@ -638,9 +749,11 @@ function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
     ctx.fillStyle=theme.accent;
     ctx.font='500 17px Poppins, sans-serif';
     drawTrackedText(ctx,'CONTINUA NA PRÓXIMA LÂMINA  →',W/2,1690,4,'center');
-    ctx.fillStyle=theme.muted;
-    ctx.font='500 17px Poppins, sans-serif';
-    drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1744,6,'center');
+    if(!brand.isClean){
+      ctx.fillStyle=theme.muted;
+      ctx.font='500 17px Poppins, sans-serif';
+      drawTrackedText(ctx,brand.handleUpper,W/2,1744,6,'center');
+    }
   }else if(slide===3){
     ctx.fillStyle=theme.muted;
     ctx.font='500 16px Poppins, sans-serif';
@@ -673,11 +786,13 @@ function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
         ty+=lineH;
       }
 
-      ctx.fillStyle=theme.accent;
-      ctx.fillRect(W/2-36,1666,72,1.5);
-      ctx.fillStyle=theme.muted;
-      ctx.font='500 17px Poppins, sans-serif';
-      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1688,6,'center');
+      if(!brand.isClean){
+        ctx.fillStyle=theme.accent;
+        ctx.fillRect(W/2-36,1666,72,1.5);
+        ctx.fillStyle=theme.muted;
+        ctx.font='500 17px Poppins, sans-serif';
+        drawTrackedText(ctx,brand.handleUpper,W/2,1688,6,'center');
+      }
       ctx.save();
       ctx.globalAlpha=0.78;
       ctx.font='400 14px Poppins, sans-serif';
@@ -685,7 +800,7 @@ function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
       ctx.fillText('Relato e imagem publicados com autorização expressa · Resultados individuais',W/2,1732);
       ctx.restore();
     }else{
-      drawCroppedLogo(ctx,assets.logoTrimmed,W/2,306,132,{tint:theme.logoTint,opacity:draft.logoOpacity});
+      drawCroppedLogo(ctx,logoImg,W/2,306,132,logoOpts);
       ctx.fillStyle=theme.accent;
       ctx.textAlign='center';
       ctx.textBaseline='top';
@@ -711,13 +826,15 @@ function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
       ctx.fillStyle=theme.accent;
       ctx.font='500 17px Poppins, sans-serif';
       drawTrackedText(ctx,'CONVITE FINAL A SEGUIR  →',W/2,1690,4,'center');
-      ctx.fillStyle=theme.muted;
-      ctx.font='500 17px Poppins, sans-serif';
-      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1744,6,'center');
+      if(!brand.isClean){
+        ctx.fillStyle=theme.muted;
+        ctx.font='500 17px Poppins, sans-serif';
+        drawTrackedText(ctx,brand.handleUpper,W/2,1744,6,'center');
+      }
     }
   }else{
     // Lâmina 04 · Convite Acolhedor com assinatura completa
-    drawCroppedLogo(ctx,assets.logoTrimmed,W/2,276,174,{tint:theme.logoTint,opacity:draft.logoOpacity});
+    drawCroppedLogo(ctx,logoImg,W/2,276,174,logoOpts);
     ctx.fillStyle=theme.accent;
     ctx.font='500 16px Poppins, sans-serif';
     ctx.textBaseline='top';
@@ -763,29 +880,31 @@ function paintStorySequenceSlide(ctx,W,H,draft,assets,theme){
     ctx.textAlign='center';
     ctx.fillText('Link na bio ou WhatsApp · Atendimento com hora marcada',W/2,card.y+136);
 
-    // Assinatura editorial completa da clínica
-    ctx.fillStyle=theme.ink;
-    ctx.font='500 40px Cormorant, Georgia, serif';
-    ctx.textAlign='center';
-    ctx.textBaseline='top';
-    ctx.fillText('Ana Maria Jacob · Estética Avançada',W/2,1594);
-    ctx.fillStyle=theme.accent;
-    ctx.fillRect(W/2-38,1658,76,1.5);
-    ctx.fillStyle=theme.muted;
-    ctx.font='500 18px Poppins, sans-serif';
-    drawTrackedText(ctx,'@ANAMARIAJACOB · BETIM / MG',W/2,1682,5,'center');
+    // Assinatura editorial completa da doutora selecionada (ou oculta no modo Sem logomarca)
+    if(!brand.isClean){
+      ctx.fillStyle=theme.ink;
+      ctx.font='500 38px Cormorant, Georgia, serif';
+      ctx.textAlign='center';
+      ctx.textBaseline='top';
+      ctx.fillText(brand.fullSignature,W/2,1594);
+      ctx.fillStyle=theme.accent;
+      ctx.fillRect(W/2-38,1658,76,1.5);
+      ctx.fillStyle=theme.muted;
+      ctx.font='500 18px Poppins, sans-serif';
+      drawTrackedText(ctx,`${brand.handleUpper} · BETIM / MG`,W/2,1682,5,'center');
+    }
     ctx.save();
     ctx.globalAlpha=0.74;
     ctx.font='400 14px Poppins, sans-serif';
     ctx.textAlign='center';
-    ctx.fillText('Avaliação clínica individualizada · Privacidade protegida (LGPD)',W/2,1732);
+    ctx.fillText('Avaliação clínica individualizada · Privacidade protegida (LGPD)',W/2,brand.isClean?1682:1732);
     ctx.restore();
   }
 
   return interactiveBoxes;
 }
 
-function paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides=false}={}){
+function paintReelsCover(ctx,W,H,draft,assets,theme,brand,{showGuides=false}={}){
   // Janela central exata 4:5 (1080 × 1350) na grade do perfil: y entre 285 e 1635!
   const GRID_TOP=285,GRID_BOT=1635;
   const pad=96;
@@ -828,11 +947,13 @@ function paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides=false}={}){
     drawCoutureCorners(ctx,safeFrame,theme.accent,{arm:54,inset:10,jewel:true});
   }
 
-  // Assinatura AMJ protegida dentro da janela 4:5 (y >= 342 > 285)
-  drawCroppedLogo(ctx,assets.logoTrimmed,W/2,342,150,{
+  // Assinatura protegida dentro da janela 4:5 (y >= 342 > 285)
+  drawCroppedLogo(ctx,activeTrimmedLogo(assets,brand),W/2,342,150,{
     tint:useLight?'#FAF2E4':theme.logoTint,
     opacity:draft.logoOpacity,
     shadow:useLight,
+    fallbackText:brand.authorName.toUpperCase(),
+    skip:brand.isClean,
   });
 
   const headline=(draft.reelsHeadline||'').trim()||STORY_PRESETS.espelho.reelsHeadline;
@@ -877,11 +998,13 @@ function paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides=false}={}){
       subLines.forEach((line,i)=>ctx.fillText(line,W/2,subStartY+i*34));
     }
 
-    ctx.fillStyle='#E8C988';
-    ctx.fillRect(W/2-36,handleY-20,72,1.5);
-    ctx.fillStyle='rgba(250,245,236,0.94)';
-    ctx.font='500 17px Poppins, sans-serif';
-    drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,handleY,6,'center');
+    if(!brand.isClean){
+      ctx.fillStyle='#E8C988';
+      ctx.fillRect(W/2-36,handleY-20,72,1.5);
+      ctx.fillStyle='rgba(250,245,236,0.94)';
+      ctx.font='500 17px Poppins, sans-serif';
+      drawTrackedText(ctx,brand.handleUpper,W/2,handleY,6,'center');
+    }
   }else{
     // Sem foto: composição editorial escultural centralizada na janela 4:5
     if(seriesTag){
@@ -911,10 +1034,12 @@ function paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides=false}={}){
         cy+=36;
       }
     }
-    drawDiamondDivider(ctx,W/2,1492,72,useLight?'#E8C988':theme.accent,{diamondR:4});
-    ctx.fillStyle=useLight?'rgba(250,245,236,0.90)':theme.muted;
-    ctx.font='500 18px Poppins, sans-serif';
-    drawTrackedText(ctx,'@ANAMARIAJACOB · ESTÉTICA AVANÇADA',W/2,1536,5,'center');
+    if(!brand.isClean){
+      drawDiamondDivider(ctx,W/2,1492,72,useLight?'#E8C988':theme.accent,{diamondR:4});
+      ctx.fillStyle=useLight?'rgba(250,245,236,0.90)':theme.muted;
+      ctx.font='500 18px Poppins, sans-serif';
+      drawTrackedText(ctx,`${brand.handleUpper} · ${brand.specialtyUpper}`,W/2,1536,5,'center');
+    }
   }
   ctx.restore();
 
@@ -942,15 +1067,15 @@ function paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides=false}={}){
   return interactiveBoxes;
 }
 
-function paintVideoOverlay(ctx,W,H,draft,assets,{showGuides=false}={}){
+function paintVideoOverlay(ctx,W,H,draft,assets,brand,{showGuides=false}={}){
   // Fundo 100% transparente real no canvas e no PNG exportado!
   ctx.clearRect(0,0,W,H);
 
   const isLight=(draft.overlayTone||'light')!=='dark';
-  const goldColor=isLight?'#E8C988':'#9A722D';
+  const goldColor=brand.isRayane?(isLight?'#F8EBC0':'#8C6245'):(isLight?'#E8C988':'#9A722D');
   const textColor=isLight?'#FAF5EC':'#251C17';
   const mutedColor=isLight?'rgba(250,245,236,0.92)':'rgba(37,28,23,0.88)';
-  const logoTint=isLight?'#FAF2E4':'#5C4118';
+  const logoTint=brand.isRayane?(isLight?'#F8EBC0':'#8C6245'):(isLight?'#FAF2E4':'#5C4118');
 
   const frameBox={x:54,y:122,w:W-108,h:1648};
 
@@ -975,11 +1100,13 @@ function paintVideoOverlay(ctx,W,H,draft,assets,{showGuides=false}={}){
   ctx.stroke();
   ctx.restore();
 
-  // Assinatura Ana Maria Jacob nítida e luminosa na zona segura superior (y ≈ 160)
-  drawCroppedLogo(ctx,assets.logoTrimmed,W/2,158,148,{
+  // Assinatura nítida e luminosa na zona segura superior (y ≈ 160)
+  drawCroppedLogo(ctx,activeTrimmedLogo(assets,brand),W/2,158,148,{
     tint:logoTint,
     opacity:draft.logoOpacity,
     shadow:isLight,
+    fallbackText:brand.authorName.toUpperCase(),
+    skip:brand.isClean,
   });
 
   ctx.save();
@@ -1015,12 +1142,14 @@ function paintVideoOverlay(ctx,W,H,draft,assets,{showGuides=false}={}){
     lines.forEach((line,i)=>ctx.fillText(line,W/2,startY+i*lineH));
   }
 
-  // Filete dourado + @ANAMARIAJACOB (y ≈ 1690)
-  drawDiamondDivider(ctx,W/2,1662,56,goldColor,{diamondR:3.8});
-  ctx.fillStyle=mutedColor;
-  ctx.font='500 18px Poppins, sans-serif';
-  ctx.textBaseline='top';
-  drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,1688,6,'center');
+  // Filete dourado + @ da doutora (y ≈ 1690)
+  if(!brand.isClean){
+    drawDiamondDivider(ctx,W/2,1662,56,goldColor,{diamondR:3.8});
+    ctx.fillStyle=mutedColor;
+    ctx.font='500 18px Poppins, sans-serif';
+    ctx.textBaseline='top';
+    drawTrackedText(ctx,brand.handleUpper,W/2,1688,6,'center');
+  }
   ctx.restore();
 
   if(showGuides){
@@ -1040,10 +1169,12 @@ function paintVideoOverlay(ctx,W,H,draft,assets,{showGuides=false}={}){
   return null;
 }
 
-function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
+function paintCanvas(canvas,draft,assets,{showGuides=false,state=null}={}){
   const effectiveFormat=draft.mode==='storytelling'?'story':draft.format;
   const fmt=FORMATS[effectiveFormat]||FORMATS.feed;
   const theme=THEMES[draft.theme]||THEMES.champagne;
+  const brand=resolveStudioBrand(state,draft.brandId);
+  const logoImg=activeTrimmedLogo(assets,brand);
   canvas.width=fmt.w;
   canvas.height=fmt.h;
   const ctx=canvas.getContext('2d');
@@ -1076,7 +1207,7 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
       // Assinatura recortada no topo, proporcional, nítida e com contraste de joalheria
       const logoH=isStory?168:isSquare?134:152;
       const logoY=Math.round((boxes.before.y-logoH)/2)+(isStory?16:0);
-      drawCroppedLogo(ctx,assets.logoTrimmed,W/2,Math.max(30,logoY),logoH,{tint:theme.logoTint,opacity:draft.logoOpacity});
+      drawCroppedLogo(ctx,logoImg,W/2,Math.max(30,logoY),logoH,{tint:theme.logoTint,opacity:draft.logoOpacity,fallbackText:brand.authorName.toUpperCase(),skip:brand.isClean});
 
       // Fotografias em corte arquitetônico nítido (cantos retos de galeria)
       drawCoverPhoto(ctx,assets.before,boxes.before,draft.before,{placeholder:'Foto Antes',isDark:theme.isDark});
@@ -1114,28 +1245,30 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
         ctx.fillText(draft.title.trim().slice(0,48),W/2,footStart);
       }
       const handleY=H-(isStory?124:68);
-      ctx.fillStyle=theme.accent;
-      ctx.fillRect(W/2-34,handleY-22,68,1.5);
-      ctx.fillStyle=theme.muted;
-      ctx.font='500 17px Poppins, sans-serif';
-      ctx.textBaseline='top';
-      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,handleY,5,'center');
+      if(!brand.isClean){
+        ctx.fillStyle=theme.accent;
+        ctx.fillRect(W/2-34,handleY-22,68,1.5);
+        ctx.fillStyle=theme.muted;
+        ctx.font='500 17px Poppins, sans-serif';
+        ctx.textBaseline='top';
+        drawTrackedText(ctx,brand.handleUpper,W/2,handleY,5,'center');
+      }
       if(draft.showDisclaimer){
         ctx.fillStyle=theme.muted;
         ctx.globalAlpha=0.72;
         ctx.font='400 14px Poppins, sans-serif';
         ctx.textAlign='center';
-        ctx.fillText('Resultados variam conforme avaliação individual · Publicação autorizada',W/2,handleY+28);
+        ctx.fillText('Resultados variam conforme avaliação individual · Publicação autorizada',W/2,brand.isClean?handleY:handleY+28);
         ctx.globalAlpha=1;
       }
     }else if(comp==='cinema'){
       // VERTICAL EDITORIAL: cabeçalho + rodapé no papel da clínica, fotos 100% de ponta a ponta no centro!
       applyPaperTexture(ctx,W,H,draft.texture);
 
-      // Assinatura AMJ grande e nítida no cabeçalho (NUNCA sobrepõe o rosto!)
+      // Assinatura grande e nítida no cabeçalho (NUNCA sobrepõe o rosto!)
       const logoH=isStory?148:isSquare?108:132;
       const logoY=isStory?Math.round(boxes.headerH-logoH-28):Math.round((boxes.headerH-logoH)/2);
-      drawCroppedLogo(ctx,assets.logoTrimmed,W/2,Math.max(24,logoY),logoH,{tint:theme.logoTint,opacity:draft.logoOpacity});
+      drawCroppedLogo(ctx,logoImg,W/2,Math.max(24,logoY),logoH,{tint:theme.logoTint,opacity:draft.logoOpacity,fallbackText:brand.authorName.toUpperCase(),skip:brand.isClean});
 
       // Fotografias edge-to-edge (largura total 1080 px)
       drawCoverPhoto(ctx,assets.before,boxes.before,draft.before,{placeholder:'Foto Antes',isDark:theme.isDark});
@@ -1179,18 +1312,20 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
         ctx.fillText(draft.title.trim().slice(0,48),W/2,footTop+(isStory?26:18));
       }
       const handleY=hasTitle?(footTop+(isStory?106:82)):(footTop+Math.round((boxes.footerH-52)/2));
-      ctx.fillStyle=theme.accent;
-      ctx.fillRect(W/2-34,handleY-18,68,1.5);
-      ctx.fillStyle=theme.muted;
-      ctx.font='500 17px Poppins, sans-serif';
-      ctx.textBaseline='top';
-      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,handleY,5,'center');
+      if(!brand.isClean){
+        ctx.fillStyle=theme.accent;
+        ctx.fillRect(W/2-34,handleY-18,68,1.5);
+        ctx.fillStyle=theme.muted;
+        ctx.font='500 17px Poppins, sans-serif';
+        ctx.textBaseline='top';
+        drawTrackedText(ctx,brand.handleUpper,W/2,handleY,5,'center');
+      }
       if(draft.showDisclaimer){
         ctx.fillStyle=theme.muted;
         ctx.globalAlpha=0.72;
         ctx.font='400 14px Poppins, sans-serif';
         ctx.textAlign='center';
-        ctx.fillText('Resultados individuais variam conforme avaliação · Publicação autorizada',W/2,handleY+28);
+        ctx.fillText('Resultados individuais variam conforme avaliação · Publicação autorizada',W/2,brand.isClean?handleY:handleY+28);
         ctx.globalAlpha=1;
       }
     }else{
@@ -1217,13 +1352,13 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
         ctx.fillRect(0,H*0.68,W,H*0.32);
       }
 
-      // Assinatura AMJ flutuando no topo com nitidez (sem nenhuma linha cortando por trás!)
+      // Assinatura flutuando no topo com nitidez (sem nenhuma linha cortando por trás!)
       const topLogoY=isStory?Math.round(H*0.072):Math.round(H*0.032);
-      const topLogoH=isStory?152:isSquare?118:136;
+      const topLogoH=brand.isClean?0:(isStory?152:isSquare?118:136);
 
       // Filete dourado ultrafino dividindo Antes e Depois — começa ABAIXO da logo e termina ACIMA do rodapé!
       if(boxes.divider){
-        const lineStart=topLogoY+topLogoH+24;
+        const lineStart=brand.isClean?Math.round(H*0.04):(topLogoY+topLogoH+24);
         const lineEnd=H-(isStory?270:isSquare?142:168);
         ctx.save();
         const divGrad=ctx.createLinearGradient(0,lineStart,0,lineEnd);
@@ -1249,10 +1384,12 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
         ctx.restore();
       }
 
-      drawCroppedLogo(ctx,assets.logoTrimmed,W/2,topLogoY,topLogoH,{
+      drawCroppedLogo(ctx,logoImg,W/2,topLogoY,topLogoH,{
         tint:(hasBoth||theme.isDark)?theme.fullbleedLogoTint:theme.logoTint,
         opacity:draft.logoOpacity,
         shadow:hasBoth||theme.isDark,
+        fallbackText:brand.authorName.toUpperCase(),
+        skip:brand.isClean,
       });
 
       // Micro-rótulos elegantes ANTES / DEPOIS com filete dourado
@@ -1284,17 +1421,19 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
         ctx.font=`italic 400 ${isStory?54:48}px Cormorant, Georgia, serif`;
         ctx.fillText(draft.title.trim().slice(0,48),W/2,bottomBase-36);
       }
-      ctx.fillStyle=theme.accentBright;
-      ctx.fillRect(W/2-36,bottomBase-24,72,1.5);
-      ctx.fillStyle=useLightFooter?'rgba(250,245,236,0.92)':theme.muted;
-      ctx.font='500 17px Poppins, sans-serif';
-      ctx.textBaseline='top';
-      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,bottomBase-10,6,'center');
+      if(!brand.isClean){
+        ctx.fillStyle=theme.accentBright;
+        ctx.fillRect(W/2-36,bottomBase-24,72,1.5);
+        ctx.fillStyle=useLightFooter?'rgba(250,245,236,0.92)':theme.muted;
+        ctx.font='500 17px Poppins, sans-serif';
+        ctx.textBaseline='top';
+        drawTrackedText(ctx,brand.handleUpper,W/2,bottomBase-10,6,'center');
+      }
       if(draft.showDisclaimer){
         ctx.fillStyle=useLightFooter?'rgba(250,245,236,0.66)':theme.muted;
         ctx.font='400 14px Poppins, sans-serif';
         ctx.textAlign='center';
-        ctx.fillText('Resultados individuais variam conforme avaliação · Publicação autorizada',W/2,bottomBase+18);
+        ctx.fillText('Resultados individuais variam conforme avaliação · Publicação autorizada',W/2,brand.isClean?bottomBase-4:bottomBase+18);
       }
       ctx.restore();
     }
@@ -1327,8 +1466,8 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
     ctx.strokeRect(m,m,W-m*2,H-m*2);
 
     const topY=isStory?Math.round(H*0.095):Math.round(H*0.058);
-    const logoH=drawCroppedLogo(ctx,assets.logoTrimmed,W/2,topY,isStory?172:146,{tint:theme.logoTint,opacity:draft.logoOpacity});
-    let cy=topY+logoH+(isStory?56:40);
+    const logoH=drawCroppedLogo(ctx,logoImg,W/2,topY,isStory?172:146,{tint:theme.logoTint,opacity:draft.logoOpacity,fallbackText:brand.authorName.toUpperCase(),skip:brand.isClean});
+    let cy=topY+(logoH?logoH+(isStory?56:40):(isStory?36:24));
 
     ctx.fillStyle=theme.accent;
     ctx.font='500 18px Poppins, sans-serif';
@@ -1384,9 +1523,11 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
     ctx.font='500 20px Poppins, sans-serif';
     ctx.textBaseline='top';
     drawTrackedText(ctx,'AGENDE PELO LINK NA BIO OU WHATSAPP',W/2,ctaY,4,'center');
-    ctx.fillStyle=theme.muted;
-    ctx.font='400 17px Poppins, sans-serif';
-    drawTrackedText(ctx,'@ANAMARIAJACOB · BETIM / MG',W/2,ctaY+38,5,'center');
+    if(!brand.isClean){
+      ctx.fillStyle=theme.muted;
+      ctx.font='400 17px Poppins, sans-serif';
+      drawTrackedText(ctx,`${brand.handleUpper} · BETIM / MG`,W/2,ctaY+38,5,'center');
+    }
   }else if(draft.mode==='procedure'){
     applyPaperTexture(ctx,W,H,draft.texture);
     const pad=Math.round(W*0.09);
@@ -1396,8 +1537,8 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
     ctx.strokeRect(m,m,W-m*2,H-m*2);
 
     const topY=isStory?Math.round(H*0.09):Math.round(H*0.056);
-    const logoH=drawCroppedLogo(ctx,assets.logoTrimmed,W/2,topY,isStory?162:136,{tint:theme.logoTint,opacity:draft.logoOpacity});
-    let cy=topY+logoH+(isStory?44:30);
+    const logoH=drawCroppedLogo(ctx,logoImg,W/2,topY,isStory?162:136,{tint:theme.logoTint,opacity:draft.logoOpacity,fallbackText:brand.authorName.toUpperCase(),skip:brand.isClean});
+    let cy=topY+(logoH?logoH+(isStory?44:30):(isStory?32:20));
 
     ctx.fillStyle=theme.accent;
     ctx.font='500 17px Poppins, sans-serif';
@@ -1449,18 +1590,20 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
       }
     }
 
-    const footY=H-(isStory?155:76);
-    ctx.fillStyle=theme.muted;
-    ctx.font='500 17px Poppins, sans-serif';
-    ctx.textBaseline='top';
-    drawTrackedText(ctx,'@ANAMARIAJACOB · ESTÉTICA AVANÇADA',W/2,footY,5,'center');
+    if(!brand.isClean){
+      const footY=H-(isStory?155:76);
+      ctx.fillStyle=theme.muted;
+      ctx.font='500 17px Poppins, sans-serif';
+      ctx.textBaseline='top';
+      drawTrackedText(ctx,`${brand.handleUpper} · ${brand.specialtyUpper}`,W/2,footY,5,'center');
+    }
   }else if(draft.mode==='storytelling'){
     if(draft.storySubmode==='reels_cover'){
-      interactiveBoxes=paintReelsCover(ctx,W,H,draft,assets,theme,{showGuides});
+      interactiveBoxes=paintReelsCover(ctx,W,H,draft,assets,theme,brand,{showGuides});
     }else if(draft.storySubmode==='video_overlay'){
-      interactiveBoxes=paintVideoOverlay(ctx,W,H,draft,assets,{showGuides});
+      interactiveBoxes=paintVideoOverlay(ctx,W,H,draft,assets,brand,{showGuides});
     }else{
-      interactiveBoxes=paintStorySequenceSlide(ctx,W,H,draft,assets,theme);
+      interactiveBoxes=paintStorySequenceSlide(ctx,W,H,draft,assets,theme,brand);
     }
   }else{
     // Bastidores / Depoimento (capa editorial minimalista)
@@ -1477,7 +1620,7 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
       ctx.fillRect(0,H*0.42,W,H*0.58);
 
       const topY=isStory?Math.round(H*0.078):Math.round(H*0.042);
-      drawCroppedLogo(ctx,assets.logoTrimmed,W/2,topY,isStory?154:134,{tint:'#FAF2E4',opacity:draft.logoOpacity,shadow:true});
+      drawCroppedLogo(ctx,logoImg,W/2,topY,isStory?154:134,{tint:brand.isRayane?'#F8EBC0':'#FAF2E4',opacity:draft.logoOpacity,shadow:true,fallbackText:brand.authorName.toUpperCase(),skip:brand.isClean});
 
       let qy=H-(isStory?440:320);
       ctx.save();
@@ -1491,8 +1634,8 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
         ctx.fillText(line,W/2,qy);
         qy+=isStory?64:56;
       }
-      if(draft.quoteAuthor.trim()){
-        ctx.fillStyle='#E8C988';
+      if(!brand.isClean&&draft.quoteAuthor.trim()){
+        ctx.fillStyle=brand.isRayane?'#F8EBC0':'#E8C988';
         ctx.fillRect(W/2-34,qy+14,68,1.5);
         ctx.fillStyle='rgba(250,245,236,0.86)';
         ctx.font='500 18px Poppins, sans-serif';
@@ -1507,7 +1650,7 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
       ctx.strokeRect(m,m,W-m*2,H-m*2);
 
       const topY=isStory?Math.round(H*0.11):Math.round(H*0.072);
-      drawCroppedLogo(ctx,assets.logoTrimmed,W/2,topY,isStory?174:152,{tint:theme.logoTint,opacity:draft.logoOpacity});
+      drawCroppedLogo(ctx,logoImg,W/2,topY,isStory?174:152,{tint:theme.logoTint,opacity:draft.logoOpacity,fallbackText:brand.authorName.toUpperCase(),skip:brand.isClean});
 
       ctx.fillStyle=theme.accent;
       ctx.textAlign='center';
@@ -1522,32 +1665,39 @@ function paintCanvas(canvas,draft,assets,{showGuides=false}={}){
         ctx.fillText(line,W/2,qy);
         qy+=isStory?78:68;
       }
-      if(draft.quoteAuthor.trim()){
+      if(!brand.isClean&&draft.quoteAuthor.trim()){
         ctx.fillStyle=theme.accent;
         ctx.fillRect(W/2-40,qy+24,80,1.5);
         ctx.fillStyle=theme.muted;
         ctx.font='500 18px Poppins, sans-serif';
         drawTrackedText(ctx,draft.quoteAuthor.trim().toUpperCase(),W/2,qy+46,6,'center');
       }
-      ctx.fillStyle=theme.muted;
-      ctx.font='500 17px Poppins, sans-serif';
-      drawTrackedText(ctx,'@ANAMARIAJACOB',W/2,H-(isStory?150:72),6,'center');
+      if(!brand.isClean){
+        ctx.fillStyle=theme.muted;
+        ctx.font='500 17px Poppins, sans-serif';
+        drawTrackedText(ctx,brand.handleUpper,W/2,H-(isStory?150:72),6,'center');
+      }
     }
   }
 
   return interactiveBoxes;
 }
 
-export function renderInstagramStudio(state,{patientId=''}={}){
+export function renderInstagramStudio(state,{patientId='',brandId=''}={}){
   const patients=sortedPatients(state);
   const procedures=sortedProcedures(state);
   const validPatient=patients.some(p=>p.id===patientId)?patientId:'';
-  return `<section class="ig-studio" data-ig-studio data-initial-patient="${esc(validPatient)}">
+  const curProf=currentProfessional(state);
+  const initialBrandId=brandId||(curProf?.id===RAYANE_PROFESSIONAL_ID?RAYANE_PROFESSIONAL_ID:DEFAULT_PROFESSIONAL_ID);
+  const brandMeta=resolveStudioBrand(state,initialBrandId);
+  const brandChoices=studioBrandChoices(state);
+  const initialTheme=brandMeta.defaultTheme||'champagne';
+  return `<section class="ig-studio" data-ig-studio data-initial-patient="${esc(validPatient)}" data-initial-brand="${esc(brandMeta.id)}">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">ESTÚDIO EDITORIAL</p>
+        <p class="eyebrow">ESTÚDIO EDITORIAL MULTI-MARCA</p>
         <h1>Estúdio Instagram</h1>
-        <p class="subtitle">Crie artes de alto padrão com a assinatura da clínica — arraste as fotos direto na prévia para alinhar o rosto e baixe em 1080 px.</p>
+        <p class="subtitle">Crie artes de alto padrão com a logomarca da Dra. Ana, da Dra. Rayane ou sem logomarca — arraste as fotos na prévia e baixe em 1080 px.</p>
       </div>
     </div>
 
@@ -1558,13 +1708,19 @@ export function renderInstagramStudio(state,{patientId=''}={}){
     <div class="ig-workspace">
       <div class="card ig-controls">
         <div class="ig-control-group">
-          <h2>1. Formato e acabamento</h2>
+          <h2>1. Identidade, formato e acabamento</h2>
+          <div class="ig-field">
+            <span>Identidade visual na arte</span>
+            <div class="ig-pill-row" role="group" aria-label="Logomarca e identidade da doutora">
+              ${brandChoices.map(b=>`<button type="button" class="ig-pill ${b.id===brandMeta.id?'active':''}" data-ig-brand="${esc(b.id)}" aria-pressed="${b.id===brandMeta.id}" title="${esc(b.hint)}">${esc(b.label)}</button>`).join('')}
+            </div>
+          </div>
           <div class="ig-pill-row" role="group" aria-label="Formato da imagem">
             ${Object.entries(FORMATS).map(([id,f])=>`<button type="button" class="ig-pill ${id==='feed'?'active':''}" data-ig-format="${id}" aria-pressed="${id==='feed'}">${esc(f.label)}</button>`).join('')}
           </div>
           <p class="small-label" data-ig-format-hint>${esc(FORMATS.feed.hint)}</p>
           <div class="ig-theme-row" role="group" aria-label="Paleta visual">
-            ${Object.entries(THEMES).map(([id,t])=>`<button type="button" class="ig-theme-chip ${id==='champagne'?'active':''}" data-ig-theme="${id}" aria-pressed="${id==='champagne'}"><span class="ig-swatch" style="background:${t.swatch};border-color:${t.swatchEdge}"></span>${esc(t.label)}</button>`).join('')}
+            ${Object.entries(THEMES).map(([id,t])=>`<button type="button" class="ig-theme-chip ${id===initialTheme?'active':''}" data-ig-theme="${id}" aria-pressed="${id===initialTheme}"><span class="ig-swatch" style="background:${t.swatch};border-color:${t.swatchEdge}"></span>${esc(t.label)}</button>`).join('')}
           </div>
           <div class="ig-inline-row">
             <label class="ig-field"><span>Textura editorial</span>
@@ -1572,7 +1728,7 @@ export function renderInstagramStudio(state,{patientId=''}={}){
                 ${Object.entries(TEXTURES).map(([id,t])=>`<option value="${id}" ${id==='paper'?'selected':''}>${esc(t.label)}</option>`).join('')}
               </select>
             </label>
-            <label class="ig-field"><span>Assinatura AMJ</span>
+            <label class="ig-field" data-ig-logo-opacity-wrap ${brandMeta.isClean?'hidden':''}><span>Intensidade da logomarca</span>
               <select data-ig-select="logoOpacity">
                 <option value="0.95" selected>Destaque suave (95%)</option>
                 <option value="0.65">Discreta (65%)</option>
@@ -1641,7 +1797,7 @@ export function renderInstagramStudio(state,{patientId=''}={}){
             <label class="ig-field"><span>Título</span><input type="text" maxlength="42" data-ig-input="slotsTitle" value="Horários disponíveis"></label>
             <label class="ig-field"><span>Subtítulo</span><input type="text" maxlength="64" data-ig-input="slotsSubtitle" value="Atendimento individualizado · Betim/MG"></label>
           </div>
-          <label class="ig-field"><span>Dias e horários (um por linha)</span><textarea rows="5" maxlength="500" data-ig-input="slotsText">${esc(nextAvailableDaysText(state))}</textarea></label>
+          <label class="ig-field"><span>Dias e horários (um por linha)</span><textarea rows="5" maxlength="500" data-ig-input="slotsText">${esc(nextAvailableDaysText(state,brandMeta.professionalId))}</textarea></label>
           <button type="button" class="subtle" data-ig-action="refresh-slots">↻ Atualizar da Agenda</button>
         </div>
 
@@ -1665,7 +1821,7 @@ export function renderInstagramStudio(state,{patientId=''}={}){
           <h2>2. Bastidores ou frase</h2>
           <p class="small-label">Adicione uma foto do consultório para capa em tela cheia ou gere uma citação minimalista no papel da clínica.</p>
           <label class="ig-field"><span>Frase ou depoimento (sem dados privados)</span><textarea rows="3" maxlength="220" data-ig-input="quoteText">Beleza natural se constrói com técnica, calma e olhar individual.</textarea></label>
-          <label class="ig-field"><span>Assinatura discreta</span><input type="text" maxlength="45" data-ig-input="quoteAuthor" value="Ana Maria Jacob"></label>
+          <label class="ig-field"><span>Assinatura discreta</span><input type="text" maxlength="45" data-ig-input="quoteAuthor" value="${esc(brandMeta.authorName||'Dra. Ana Maria Jacob')}"></label>
           <div class="ig-inline-actions">
             <label class="secondary ig-file-btn">Foto de bastidores (opcional)<input type="file" accept="image/jpeg,image/png,image/webp" data-ig-upload="single"></label>
             <button type="button" class="subtle" data-ig-action="clear-single">Remover foto</button>
@@ -1741,13 +1897,13 @@ export function renderInstagramStudio(state,{patientId=''}={}){
                   <span class="ig-chapter-title"><span class="ig-chapter-num">04</span>Lâmina 04 · Convite Acolhedor</span>
                   <button type="button" class="subtle ig-chapter-preview-btn" data-ig-slide="4">Ver lâmina 4</button>
                 </div>
-                <label class="ig-field"><span>Convite elegante com assinatura Ana Maria Jacob</span><textarea rows="3" maxlength="240" data-ig-input="storySlide4" data-ig-focus-slide="4">${esc(STORY_PRESETS.espelho.slide4)}</textarea></label>
+                <label class="ig-field"><span>Convite elegante com assinatura da doutora</span><textarea rows="3" maxlength="240" data-ig-input="storySlide4" data-ig-focus-slide="4">${esc(STORY_PRESETS.espelho.slide4)}</textarea></label>
               </div>
             </div>
           </div>
 
           <div class="ig-story-box" data-ig-story-box="reels_cover" hidden>
-            <p class="ig-studio-note"><strong>Grade 4:5 protegida:</strong> a assinatura AMJ, a manchete e o @ ficam 100% dentro da área central visível na grade do perfil (linhas guia douradas na prévia).</p>
+            <p class="ig-studio-note"><strong>Grade 4:5 protegida:</strong> a logomarca selecionada, a manchete e o @ ficam 100% dentro da área central visível na grade do perfil (linhas guia douradas na prévia).</p>
             <label class="ig-field"><span>Selo superior discreto</span><input type="text" maxlength="44" data-ig-input="storySeriesTag" value="${esc(STORY_PRESETS.espelho.seriesTag)}"></label>
             <label class="ig-field"><span>Manchete emocional de capa</span><textarea rows="2" maxlength="110" data-ig-input="reelsHeadline">${esc(STORY_PRESETS.espelho.reelsHeadline)}</textarea></label>
             <label class="ig-field"><span>Subtítulo discreto</span><input type="text" maxlength="92" data-ig-input="reelsSubtitle" value="${esc(STORY_PRESETS.espelho.reelsSubtitle)}"></label>
@@ -1861,11 +2017,13 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
   const chartPhotosEl=studio.querySelector('[data-ig-chart-photos]');
 
   const defaultPreset=STORY_PRESETS.espelho;
+  const initialBrand=resolveStudioBrand(getState?.(),studio.dataset.initialBrand||DEFAULT_PROFESSIONAL_ID);
   const draft={
+    brandId:initialBrand.id,
     mode:'before_after',
     format:'feed',
     composition:'fullbleed',
-    theme:'champagne',
+    theme:initialBrand.defaultTheme||'champagne',
     texture:'paper',
     logoOpacity:0.95,
     title:'',
@@ -1881,12 +2039,12 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     slotsTitle:'Horários disponíveis',
     slotsSubtitle:'Atendimento individualizado · Betim/MG',
     slotsText:studio.querySelector('[data-ig-input="slotsText"]')?.value||'',
-    procCategory:'ESTÉTICA AVANÇADA',
+    procCategory:initialBrand.specialtyUpper||'ESTÉTICA AVANÇADA',
     bullet1:studio.querySelector('[data-ig-input="bullet1"]')?.value||'',
     bullet2:studio.querySelector('[data-ig-input="bullet2"]')?.value||'',
     bullet3:studio.querySelector('[data-ig-input="bullet3"]')?.value||'',
     quoteText:studio.querySelector('[data-ig-input="quoteText"]')?.value||'',
-    quoteAuthor:studio.querySelector('[data-ig-input="quoteAuthor"]')?.value||'',
+    quoteAuthor:studio.querySelector('[data-ig-input="quoteAuthor"]')?.value||initialBrand.authorName,
     storySubmode:'sequence',
     storyPreset:'espelho',
     storySlide:1,
@@ -1901,9 +2059,9 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     overlayKicker:'HISTÓRIAS REAIS',
     overlayTitle:defaultPreset.overlayTitle,
   };
-  const assets={logoTrimmed:null,before:null,after:null,single:null,storyPhoto:null,reelsPhoto:null};
+  const assets={logoTrimmed:null,rayaneLogoTrimmed:null,before:null,after:null,single:null,storyPhoto:null,reelsPhoto:null};
   const tempUrls=new Set();
-  let disposed=false,captionTouched=false,scriptTouched=false,lastBoxes=null,drag=null;
+  let disposed=false,captionTouched=false,scriptTouched=false,themeTouched=false,authorTouched=false,lastBoxes=null,drag=null;
 
   const needsConsent=()=>
     draft.mode==='before_after'||
@@ -2029,17 +2187,27 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       draft.mode==='before_after'||
       (draft.mode==='storytelling'&&(draft.storySubmode==='reels_cover'||draft.storySubmode==='video_overlay'))
     );
-    lastBoxes=paintCanvas(canvas,draft,assets,{showGuides:guidesActive});
-    if(!captionTouched&&captionEl)captionEl.value=captionFor(draft);
+    const curState=getState?.()||null;
+    const brandMeta=resolveStudioBrand(curState,draft.brandId);
+    const opacityWrap=studio.querySelector('[data-ig-logo-opacity-wrap]');
+    if(opacityWrap)opacityWrap.hidden=brandMeta.isClean;
+    lastBoxes=paintCanvas(canvas,draft,assets,{showGuides:guidesActive,state:curState});
+    if(!captionTouched&&captionEl)captionEl.value=captionFor(draft,curState);
     if(!scriptTouched&&scriptEl)scriptEl.value=spokenScriptFor(draft);
     syncStoryUi();
     syncButtons();
   };
 
   const logoSrc=new URL('./assets/logo.png',import.meta.url).href;
+  const rayaneLogoSrc=new URL('./assets/logo-rayane.png',import.meta.url).href;
   loadImage(logoSrc).then(img=>{
     if(disposed)return;
     assets.logoTrimmed=buildTrimmedLogo(img);
+    redraw();
+  }).catch(()=>{});
+  loadImage(rayaneLogoSrc).then(img=>{
+    if(disposed)return;
+    assets.rayaneLogoTrimmed=buildTrimmedLogo(img);
     redraw();
   }).catch(()=>{});
   if(document.fonts?.ready)document.fonts.ready.then(()=>{if(!disposed)redraw();});
@@ -2113,7 +2281,7 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
 
   async function exportBlob(targetDraft=draft){
     // Renderiza SEMPRE sem linhas guia antes de exportar o PNG final!
-    paintCanvas(canvas,targetDraft,assets,{showGuides:false});
+    paintCanvas(canvas,targetDraft,assets,{showGuides:false,state:getState?.()||null});
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png',1));
     redraw();
     if(!blob)throw Error('Não foi possível gerar a imagem agora. Tente novamente.');
@@ -2132,12 +2300,13 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
   };
 
   const fileName=()=>{
+    const slug=resolveStudioBrand(getState?.(),draft.brandId).fileSlug;
     if(draft.mode==='storytelling'){
-      if(draft.storySubmode==='reels_cover')return 'ana-maria-jacob-capa-reels-grade-4x5.png';
-      if(draft.storySubmode==='video_overlay')return 'ana-maria-jacob-moldura-transparente-edits.png';
-      return `ana-maria-jacob-historia-real-lamina-0${draft.storySlide}.png`;
+      if(draft.storySubmode==='reels_cover')return `${slug}-capa-reels-grade-4x5.png`;
+      if(draft.storySubmode==='video_overlay')return `${slug}-moldura-transparente-edits.png`;
+      return `${slug}-historia-real-lamina-0${draft.storySlide}.png`;
     }
-    return `ana-maria-jacob-${draft.mode.replace('_','-')}-${draft.format}.png`;
+    return `${slug}-${draft.mode.replace('_','-')}-${draft.format}.png`;
   };
 
   const applyStoryPreset=presetId=>{
@@ -2216,8 +2385,32 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
       redraw();
       return;
     }
+    const brandBtn=event.target.closest('[data-ig-brand]');
+    if(brandBtn){
+      draft.brandId=brandBtn.dataset.igBrand;
+      const curState=getState?.()||null;
+      const brandMeta=resolveStudioBrand(curState,draft.brandId);
+      studio.querySelectorAll('[data-ig-brand]').forEach(b=>{const on=b.dataset.igBrand===draft.brandId;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+      if(!themeTouched&&!brandMeta.isClean&&THEMES[brandMeta.defaultTheme]){
+        draft.theme=brandMeta.defaultTheme;
+        studio.querySelectorAll('[data-ig-theme]').forEach(b=>{const on=b.dataset.igTheme===draft.theme;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+      }
+      if(!authorTouched){
+        draft.quoteAuthor=brandMeta.authorName||'';
+        const authorInp=studio.querySelector('[data-ig-input="quoteAuthor"]');
+        if(authorInp)authorInp.value=draft.quoteAuthor;
+      }
+      const freshSlots=nextAvailableDaysText(curState,brandMeta.professionalId);
+      draft.slotsText=freshSlots;
+      const slotsArea=studio.querySelector('[data-ig-input="slotsText"]');
+      if(slotsArea)slotsArea.value=freshSlots;
+      captionTouched=false;
+      redraw();
+      return;
+    }
     const themeBtn=event.target.closest('[data-ig-theme]');
     if(themeBtn){
+      themeTouched=true;
       draft.theme=themeBtn.dataset.igTheme;
       studio.querySelectorAll('[data-ig-theme]').forEach(b=>{const on=b.dataset.igTheme===draft.theme;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
       redraw();
@@ -2281,14 +2474,16 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
         redraw();
         notify('Foto de capa removida.');
       }else if(action==='refresh-slots'){
-        const fresh=nextAvailableDaysText(getState?.());
+        const curState=getState?.()||null;
+        const brandMeta=resolveStudioBrand(curState,draft.brandId);
+        const fresh=nextAvailableDaysText(curState,brandMeta.professionalId);
         draft.slotsText=fresh;
         const area=studio.querySelector('[data-ig-input="slotsText"]');
         if(area)area.value=fresh;
         redraw();
         notify('Horários livres atualizados pela Agenda.');
       }else if(action==='copy-caption'){
-        const text=captionEl?.value||captionFor(draft);
+        const text=captionEl?.value||captionFor(draft,getState?.()||null);
         await navigator.clipboard.writeText(text);
         notify('Legenda copiada!');
       }else if(action==='copy-script'){
@@ -2301,9 +2496,10 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
         notify('Roteiro atualizado a partir dos textos das 4 lâminas.');
       }else if(action==='download-sequence'){
         if(needsConsent()&&!draft.authorized){remindConsent();return;}
+        const slug=resolveStudioBrand(getState?.(),draft.brandId).fileSlug;
         for(const slideNum of [1,2,3,4]){
           const blob=await exportBlob({...draft,storySlide:slideNum});
-          triggerDownload(blob,`ana-maria-jacob-historia-real-lamina-0${slideNum}.png`);
+          triggerDownload(blob,`${slug}-historia-real-lamina-0${slideNum}.png`);
           if(slideNum<4)await new Promise(resolve=>setTimeout(resolve,260));
         }
         redraw();
@@ -2319,8 +2515,9 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
         if(needsConsent()&&!draft.authorized){remindConsent();return;}
         const blob=await exportBlob();
         const file=new File([blob],fileName(),{type:'image/png'});
+        const shareTitle=`Arte · ${resolveStudioBrand(getState?.(),draft.brandId).displayName}`;
         if(navigator.canShare?.({files:[file]})&&navigator.share){
-          await navigator.share({files:[file],title:'Arte · Ana Maria Jacob',text:captionEl?.value||''});
+          await navigator.share({files:[file],title:shareTitle,text:captionEl?.value||''});
           notify('Pronto! Escolha Edits, Instagram, AirDrop ou Salvar imagem.');
         }else{
           triggerDownload(blob,fileName());
@@ -2350,6 +2547,7 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     if(el.dataset.igInput){
       const key=el.dataset.igInput;
       draft[key]=el.value;
+      if(key==='quoteAuthor')authorTouched=true;
       if(key==='storySeriesTag'){
         studio.querySelectorAll('[data-ig-input="storySeriesTag"]').forEach(inp=>{if(inp!==el)inp.value=el.value;});
       }
@@ -2395,9 +2593,10 @@ export function mountInstagramStudio(root,{getState,readPhoto,notify=()=>{}}={})
     if(el.matches('[data-ig-proc-select]')){
       const proc=(getState?.()?.procedures||[]).find(p=>p.id===el.value);
       if(proc){
+        const brandMeta=resolveStudioBrand(getState?.(),draft.brandId);
         draft.title=proc.name;
-        draft.procCategory=(proc.category||'ESTÉTICA AVANÇADA').toUpperCase();
-        draft.bullet2=`Duração média em consultório: ${proc.duration||45} minutos.`;
+        draft.procCategory=(proc.category||brandMeta.specialtyUpper||'ESTÉTICA AVANÇADA').toUpperCase();
+        draft.bullet2=proc.duration?`Duração média em consultório: ${proc.duration} minutos.`:'Protocolo individualizado realizado em consultório com materiais certificados.';
         const t=studio.querySelector('[data-ig-panel="procedure"] [data-ig-input="title"]');
         const c=studio.querySelector('[data-ig-panel="procedure"] [data-ig-input="procCategory"]');
         const b2=studio.querySelector('[data-ig-panel="procedure"] [data-ig-input="bullet2"]');

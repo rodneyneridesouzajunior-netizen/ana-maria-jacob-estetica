@@ -16,7 +16,7 @@ document.body.prepend(gate);shell.hidden=true;
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let auth,bridge,store,started=false,busy=false;
 const message=text=>{const el=gate.querySelector('[data-login-status]');if(el)el.textContent=text;};
-const base=body=>`<div class="connected-card"><img src="assets/logo.png" alt="Ana Maria Jacob — Estética Avançada"><p class="eyebrow">ÁREA PRIVADA</p>${body}<p data-login-status role="status" aria-live="polite"></p><div class="connected-links"><a href="https://anamariajacob.com.br/">Site da clínica</a><span aria-hidden="true">·</span><a href="https://anamariajacob.com.br/app/guia/" target="_blank" rel="noopener noreferrer">Guia do aplicativo</a></div></div>`;
+const base=body=>`<div class="connected-card"><img src="assets/logo.png" alt="Dra. Ana Maria Jacob — Estética Avançada"><p class="eyebrow">ÁREA PRIVADA · GESTÃO CLÍNICA INTEGRADA</p>${body}<p data-login-status role="status" aria-live="polite"></p><div class="connected-links"><a href="https://anamariajacob.com.br/">Site da clínica</a><span aria-hidden="true">·</span><a href="https://anamariajacob.com.br/app/guia/" target="_blank" rel="noopener noreferrer">Guia do aplicativo</a></div></div>`;
 function invalidate(){clearAccount();clearClinicalBridge();window.dispatchEvent(new Event('amj:connection-invalidated'));shell.hidden=true;gate.hidden=false;gate.innerHTML=base('<h1>Acesso encerrado</h1><p>Os dados privados foram retirados desta tela.</p><button class="primary" data-login-reload>Entrar novamente</button>');}
 async function ready(){
   if(started){location.reload();return;}

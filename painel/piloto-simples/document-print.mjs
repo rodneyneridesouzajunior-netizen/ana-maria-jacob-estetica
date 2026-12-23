@@ -47,11 +47,41 @@ export const BLANK_FORM_STYLE=`<style>
  * perguntas com espaço para resposta e área de assinatura. `version` é uma versão publicada
  * (state.documentTemplates[].versions[]) ou um modelo da biblioteca (document-library.mjs).
  */
-export function blankDocumentBody(version,{identification=true,footer=''}={}){
- const questions=version.questions||[];
- const sections=documentSections({...version,questions});
+function formatBrPhoneForDoc(raw){
+ const d=String(raw||'').replace(/\D/g,'');
+ const local=d.length>=12&&d.startsWith('55')?d.slice(2):d;
+ if(local.length===11)return `(${local.slice(0,2)}) ${local.slice(2,7)}-${local.slice(7)}`;
+ if(local.length===10)return `(${local.slice(0,2)}) ${local.slice(2,6)}-${local.slice(6)}`;
+ return '';
+}
+
+export function adaptModelForBrand(rawVersion,brand=null){
+ if(!rawVersion||!brand||!brand.id||brand.id==='amj-principal')return rawVersion;
+ const snap=structuredClone(rawVersion);
+ const cleanCouncil=String(brand.councilCredential||'').replace(/\s*·\s*/g,' - ').trim();
+ const fullLabel=[brand.legalName||brand.name,cleanCouncil].filter(Boolean).join(', ');
+ const phone=formatBrPhoneForDoc(brand.whatsapp);
+ const rewrite=text=>{
+  if(typeof text!=='string'||!text)return text;
+  let out=text
+   .replace(/Ana Maria Costa Jacob\s*(?:,|·|-)\s*(?:Farmacêutica\s*(?:Esteta)?\s*(?:·|-|,)?\s*)?CRF\/MG\s*40\.?880/gi,fullLabel)
+   .replace(/Ana Maria Jacob\s*(?:,|·|-)\s*(?:Farmacêutica\s*(?:Esteta)?\s*(?:·|-|,)?\s*)?CRF\/MG\s*40\.?880/gi,fullLabel)
+   .replace(/Ana Maria Costa Jacob/g,brand.legalName||brand.name)
+   .replace(/CRF\/MG\s*40\.?880/gi,cleanCouncil||brand.name);
+  if(phone)out=out.replace(/\(31\)\s*99584-4803/g,phone);
+  return out;
+ };
+ if(typeof snap.body==='string')snap.body=rewrite(snap.body);
+ if(Array.isArray(snap.blocks))snap.blocks=snap.blocks.map(b=>({...b,body:rewrite(b.body)}));
+ return snap;
+}
+
+export function blankDocumentBody(version,{identification=true,footer='',brand=null}={}){
+ const adapted=adaptModelForBrand(version,brand);
+ const questions=adapted.questions||[];
+ const sections=documentSections({...adapted,questions});
  const id=identification?`<section><h3>Identificação</h3><div class="pb-id"><div>Nome completo${lines(1)}</div><div>Data de nascimento <span class="pb-date">____ / ____ / ________</span></div><div>CPF${lines(1)}</div><div>WhatsApp${lines(1)}</div></div></section>`:'';
- const text=paragraphs(version.body)+(version.blocks||[]).map(b=>`<section><h3>${esc(b.title)}</h3>${paragraphs(b.body)}</section>`).join('');
+ const text=paragraphs(adapted.body)+(adapted.blocks||[]).map(b=>`<section><h3>${esc(b.title)}</h3>${paragraphs(b.body)}</section>`).join('');
  const steps=sections.map(step=>step.questions.length?`<section><h3>${esc(step.title)}</h3><ol>${step.questions.map(q=>`<li><span class="pb-q">${esc(q.label)}${q.required?' <span class="pb-req">(obrigatória)</span>':''}</span>${conditionNote(q,questions)}${blankAnswer(q)}</li>`).join('')}</ol></section>`:'').join('');
  const sign=`<section><h3>Declaração e assinatura</h3><p>Declaro que li este documento, que as respostas acima são verdadeiras e que comunicarei qualquer alteração antes do atendimento.</p><div class="pb-sign"><div>Assinatura da paciente</div><div>Local e data</div><div>Assinatura e carimbo da profissional</div><div>Data da revisão profissional</div></div></section>`;
  return `${BLANK_FORM_STYLE}<div class="pb-form">${id}${text}${steps}${sign}${footer?`<p class="pb-note">${esc(footer)}</p>`:''}</div>`;

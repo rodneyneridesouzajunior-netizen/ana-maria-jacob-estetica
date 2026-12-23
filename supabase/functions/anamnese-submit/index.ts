@@ -617,15 +617,52 @@ function wrap(
   return lines;
 }
 
+type AnamneseBrand = {
+  id: "amj-principal" | "prof-rayane-morais";
+  pdfTitle: string;
+  pdfAuthor: string;
+  headerTitle: string;
+  headerSub: string;
+  footerLine: string;
+  accent: ReturnType<typeof rgb>;
+};
+
+function resolveAnamneseBrand(raw: unknown): AnamneseBrand {
+  const val = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (val === "prof-rayane-morais" || val === "rayane") {
+    return {
+      id: "prof-rayane-morais",
+      pdfTitle: "Ficha de Anamnese - Dra. Rayane Morais",
+      pdfAuthor: "Rayane Kamila Morais - COREN/MG 503.414",
+      headerTitle: "Dra. Rayane Morais",
+      headerSub: "HARMONIZACAO FACIAL E ESTETICA REGENERATIVA",
+      footerLine:
+        "Dra. Rayane Morais · Rayane Kamila Morais · Enfermeira Esteta · COREN/MG 503.414 · Documento clínico privado",
+      accent: rgb(0.55, 0.38, 0.27),
+    };
+  }
+  return {
+    id: "amj-principal",
+    pdfTitle: "Ficha de Anamnese - Dra. Ana Maria Jacob Estética",
+    pdfAuthor: "Ana Maria Costa Jacob - CRF/MG 40880",
+    headerTitle: "Dra. Ana Maria Jacob",
+    headerSub: "ESTÉTICA AVANÇADA",
+    footerLine:
+      "Dra. Ana Maria Jacob · Ana Maria Costa Jacob · Farmacêutica · CRF/MG 40880 · Documento clínico privado",
+    accent: rgb(0.69, 0.51, 0.20),
+  };
+}
+
 async function generatePdf(
   data: SafeData,
   signatureBytes: Uint8Array,
   code: string,
   receivedAt: string,
+  brand: AnamneseBrand = resolveAnamneseBrand("amj-principal"),
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle("Ficha de Anamnese - Ana Maria Jacob Estética");
-  pdf.setAuthor("Ana Maria Costa Jacob - CRF/MG 40880");
+  pdf.setTitle(brand.pdfTitle);
+  pdf.setAuthor(brand.pdfAuthor);
   pdf.setSubject("Ficha clínica privada");
   const fixedDate = new Date(receivedAt);
   pdf.setCreationDate(fixedDate);
@@ -644,7 +681,7 @@ async function generatePdf(
   const pageHeight = 841.89;
   const margin = 42;
   const contentWidth = pageWidth - margin * 2;
-  const gold = rgb(0.69, 0.51, 0.20);
+  const gold = brand.accent;
   const ink = rgb(0.15, 0.12, 0.10);
   const muted = rgb(0.38, 0.35, 0.33);
   let page!: PDFPage;
@@ -653,14 +690,14 @@ async function generatePdf(
   const newPage = () => {
     page = pdf.addPage([pageWidth, pageHeight]);
     y = pageHeight - 48;
-    page.drawText("Ana Maria Jacob", {
+    page.drawText(pdfSafe(brand.headerTitle), {
       x: margin,
       y,
       size: 18,
       font: serif,
       color: gold,
     });
-    page.drawText("ESTÉTICA", {
+    page.drawText(pdfSafe(brand.headerSub), {
       x: margin,
       y: y - 14,
       size: 7,
@@ -859,7 +896,7 @@ async function generatePdf(
   for (let index = 0; index < pages.length; index++) {
     const current = pages[index];
     current.drawText(
-      "Ana Maria Costa Jacob · Farmacêutica · CRF/MG 40880 · Documento clínico privado",
+      pdfSafe(brand.footerLine),
       {
         x: margin,
         y: 32,
@@ -1194,6 +1231,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const anamneseBrand = resolveAnamneseBrand(payload.profissional);
     const recordId = existing?.id || crypto.randomUUID();
     const receivedAt = existing?.recebido_em || new Date().toISOString();
     const code = existing?.codigo_verificacao || await sha256(
@@ -1201,7 +1239,7 @@ Deno.serve(async (req: Request) => {
     );
     const signaturePath = "anamneses/" + recordId + "/assinatura.png";
     const pdfPath = "anamneses/" + recordId + "/ficha.pdf";
-    const pdf = await generatePdf(data, signature, code, receivedAt);
+    const pdf = await generatePdf(data, signature, code, receivedAt, anamneseBrand);
     const pdfHash = await sha256(pdf);
 
     if (payload.dry_run === true) {
@@ -1238,7 +1276,10 @@ Deno.serve(async (req: Request) => {
           pdf_sha256: pdfHash,
           registro_sha256: registryHash,
           origem_hash: originHash,
-          dados: data,
+          dados: {
+            ...data,
+            profissional_id: anamneseBrand.id,
+          },
           status: "processando",
           updated_at: receivedAt,
         }),

@@ -194,6 +194,8 @@ export function getSmartClinicRadar(state,now=new Date()){
     const patient=patientsById.get(visit.patientId);
     const patientName=patient?.name||'Paciente indisponível';
     const service=visit.procedureSnapshot?.name||visit.service||'Atendimento concluído';
+    const visitProfId=visit.professionalId||patient?.professionalId||'';
+    const visitProfName=(ws.clinic?.professionals||[]).find(x=>x.id===visitProfId)?.name||'';
     care.push({
       id,
       category:'care',
@@ -208,7 +210,7 @@ export function getSmartClinicRadar(state,now=new Date()){
       service,
       date:visit.date,
       daysAgo,
-      whatsappUrl:whatsappPostCareCheckIn(patient?.phone,patientName),
+      whatsappUrl:whatsappPostCareCheckIn(patient?.phone,patientName,{professionalId:visitProfId,professionalName:visitProfName}),
       whatsappLabel:'WhatsApp 24h',
       actionHref:`#paciente/${encodeURIComponent(visit.patientId)}/${encodeURIComponent(visit.id)}/registro`,
       actionLabel:'Abrir consulta',
@@ -258,8 +260,8 @@ export function getSmartClinicRadar(state,now=new Date()){
       daysUntil,
       isRenewal,
       whatsappUrl:isRenewal
-        ?whatsappProcedureRenewal(patient?.phone,patientName)
-        :whatsappReturnReview(patient?.phone,patientName),
+        ?whatsappProcedureRenewal(patient?.phone,patientName,{professionalId:ret.professionalId||sourceVisit?.professionalId||patient?.professionalId||'',professionalName:(ws.clinic?.professionals||[]).find(x=>x.id===(ret.professionalId||sourceVisit?.professionalId||patient?.professionalId||''))?.name||''})
+        :whatsappReturnReview(patient?.phone,patientName,{professionalId:ret.professionalId||sourceVisit?.professionalId||patient?.professionalId||'',professionalName:(ws.clinic?.professionals||[]).find(x=>x.id===(ret.professionalId||sourceVisit?.professionalId||patient?.professionalId||''))?.name||''}),
       whatsappLabel:'WhatsApp',
       actionHref:'#agenda',
       actionLabel:'Agendar',
@@ -406,7 +408,7 @@ export function getSmartClinicRadar(state,now=new Date()){
       total,
       validUntil:quote.validUntil,
       daysUntil,
-      whatsappUrl:whatsappQuoteFollowUp(patient?.phone,patientName),
+      whatsappUrl:whatsappQuoteFollowUp(patient?.phone,patientName,{professionalId:quote.professionalId||patient?.professionalId||'',professionalName:(ws.clinic?.professionals||[]).find(x=>x.id===(quote.professionalId||patient?.professionalId||''))?.name||''}),
       whatsappLabel:'WhatsApp',
       actionHref:`#orcamentos/${encodeURIComponent(quote.patientId)}`,
       actionLabel:'Ver proposta',
@@ -468,7 +470,7 @@ export function getSmartClinicRadar(state,now=new Date()){
       patientName,
       remainingSessions:openSessions,
       pendingDeliveries,
-      whatsappUrl:whatsappQuoteFollowUp(patient?.phone,patientName),
+      whatsappUrl:whatsappQuoteFollowUp(patient?.phone,patientName,{professionalId:quote.professionalId||patient?.professionalId||'',professionalName:(ws.clinic?.professionals||[]).find(x=>x.id===(quote.professionalId||patient?.professionalId||''))?.name||''}),
       whatsappLabel:'WhatsApp',
       actionHref:`#orcamentos/${encodeURIComponent(quote.patientId)}`,
       actionLabel:'Ver proposta',
@@ -515,7 +517,7 @@ export function getSmartClinicRadar(state,now=new Date()){
       patientName,
       dueDate:inst.dueDate,
       amount:balance,
-      whatsappUrl:whatsappBillingReminder(patient?.phone,patientName,{dueDate:inst.dueDate}),
+      whatsappUrl:whatsappBillingReminder(patient?.phone,patientName,{dueDate:inst.dueDate,professionalId:bill?.professionalId||patient?.professionalId||'',professionalName:(ws.clinic?.professionals||[]).find(x=>x.id===(bill?.professionalId||patient?.professionalId||''))?.name||''}),
       whatsappLabel:'WhatsApp',
       actionHref:'#financeiro',
       actionLabel:'Abrir Financeiro',

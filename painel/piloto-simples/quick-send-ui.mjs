@@ -11,6 +11,11 @@ import {attendingProfessionals,DEFAULT_PROFESSIONAL_ID} from './clinic-domain.mj
 import {currentProfessional} from './team-identity.mjs';
 
 export const ANAMNESE_URL = 'https://anamariajacob.com.br/anamnese/';
+export function anamneseUrlForProfessional(professionalId = '') {
+  const id = String(professionalId || '').trim();
+  if (id === 'prof-rayane-morais' || /rayane/i.test(id)) return ANAMNESE_URL + '?prof=rayane';
+  return ANAMNESE_URL;
+}
 const NEW = '__nova__';
 const digits = value => String(value || '').replace(/\D/g, '');
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -24,13 +29,15 @@ export function adultBirthDate(value) {
 }
 
 /** Link do WhatsApp com a anamnese pública. Sem dado de saúde no texto. */
-export function anamneseWhatsapp(phone, name = '', {senderLabel} = {}) {
+export function anamneseWhatsapp(phone, name = '', {senderLabel, professionalId = ''} = {}) {
   const d = digits(phone);
   if (d.length < 10 || d.length > 13) throw Error('Informe o WhatsApp com DDD.');
   const number = d.length <= 11 ? '55' + d : d;
   const first = String(name).trim().split(/\s+/)[0] || '';
-  const sender = senderLabel || 'da clínica Ana Maria Jacob';
-  const text = 'Olá' + (first ? ', ' + first : '') + '! Aqui é ' + sender + '. Antes do seu atendimento, preencha a sua ficha de anamnese por este link:\n' + ANAMNESE_URL + '\n\nLeva poucos minutos. Por favor, não envie informações de saúde por aqui no WhatsApp.';
+  const isRayane = professionalId === 'prof-rayane-morais' || /rayane/i.test(String(professionalId || ''));
+  const sender = senderLabel || (isRayane ? 'do atendimento da Dra. Rayane Morais' : 'da clínica Ana Maria Jacob');
+  const url = anamneseUrlForProfessional(professionalId);
+  const text = 'Olá' + (first ? ', ' + first : '') + '! Aqui é ' + sender + '. Antes do seu atendimento, preencha a sua ficha de anamnese por este link:\n' + url + '\n\nLeva poucos minutos. Por favor, não envie informações de saúde por aqui no WhatsApp.';
   return 'https://wa.me/' + number + '?text=' + encodeURIComponent(text);
 }
 
@@ -57,8 +64,11 @@ export function openQuickSend({getState, persist, notify = () => {}, navigate = 
   const templates = sendableTemplates(state);
   const patients = [...(state.patients || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const procedures = (state.procedures || []).filter(p => p.active !== false);
+  const professionals = attendingProfessionals(state);
+  const defaultProfId = currentProfessional(state)?.id || professionals[0]?.id || DEFAULT_PROFESSIONAL_ID;
   dialog.innerHTML = `<div class="dialog-top"><h2>Enviar pelo WhatsApp</h2><button type="button" class="icon-button" data-qs="close" aria-label="Fechar janela">×</button></div>
 <form data-qs-form novalidate>
+ ${professionals.length > 1 ? `<label class="field">Profissional responsável (logomarca e assinatura)<select name="professionalId">${professionals.map(p => `<option value="${e(p.id)}" ${p.id === defaultProfId ? 'selected' : ''}>${e(p.name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="professionalId" value="${e(defaultProfId)}">`}
  <label class="field">O que enviar<select name="what" required><option value="anamnese">Ficha de anamnese (não precisa de cadastro)</option>${templates.map(t => `<option value="${e(t.id)}">${e(t.title)}${t.fromLibrary ? ' · da biblioteca' : ''}</option>`).join('')}</select></label>
  ${templates.some(t => t.fromLibrary) ? '<p class="small-label">Termos marcados “da biblioteca” são adicionados aos seus modelos ao preparar o envio. Para conferir ou editar o texto antes, use <a href="#documentos" data-qs="library">Documentos › Biblioteca de modelos</a>.</p>' : ''}
  <div data-qs-anamnese>
@@ -128,9 +138,12 @@ export function openQuickSend({getState, persist, notify = () => {}, navigate = 
     const button = $('[data-qs=go]');
     try {
       if (form.elements.namedItem('what').value === 'anamnese') {
-        const curProf = currentProfessional(getState());
-        const senderLabel = curProf && curProf.id !== DEFAULT_PROFESSIONAL_ID ? 'do atendimento da ' + curProf.name : undefined;
-        openWindow(anamneseWhatsapp(form.elements.namedItem('aPhone').value, form.elements.namedItem('aName').value, {senderLabel}));
+        const selectedProfId = form.elements.namedItem('professionalId')?.value || currentProfessional(getState())?.id || DEFAULT_PROFESSIONAL_ID;
+        const selectedProf = attendingProfessionals(getState()).find(p => p.id === selectedProfId) || currentProfessional(getState());
+        const senderLabel = selectedProf && selectedProf.id !== DEFAULT_PROFESSIONAL_ID
+          ? 'do atendimento da ' + selectedProf.name
+          : (selectedProf && /^dr\.?a?\b/i.test(selectedProf.name || '') ? 'do atendimento da ' + selectedProf.name : undefined);
+        openWindow(anamneseWhatsapp(form.elements.namedItem('aPhone').value, form.elements.namedItem('aName').value, {senderLabel, professionalId: selectedProfId}));
         notify('WhatsApp aberto com o link da anamnese. Confira e toque em enviar.');
         close();
         return;
@@ -161,8 +174,9 @@ export function openQuickSend({getState, persist, notify = () => {}, navigate = 
       if (record && patientPatch) await persist(s => { savePatient(s, patientPatch, {expectedVersion: existing.version ?? 1, operationId: crypto.randomUUID(), today: today()}); });
       if (!record) {
         const id = crypto.randomUUID();
+        const chosenProfId = form.elements.namedItem('professionalId')?.value || '';
         await persist(s => {
-          const profId = currentProfessional(s)?.id || existing?.professionalId || attendingProfessionals(s)[0]?.id || DEFAULT_PROFESSIONAL_ID;
+          const profId = chosenProfId || currentProfessional(s)?.id || existing?.professionalId || attendingProfessionals(s)[0]?.id || DEFAULT_PROFESSIONAL_ID;
           if (newPatient) savePatient(s, {id: patientId, name, phone, cpf: cpfField, birthDate: birthField, ...(profId ? {professionalId: profId} : {})}, {expectedVersion: 0, operationId: crypto.randomUUID(), today: today()});
           if (patientPatch) savePatient(s, patientPatch, {expectedVersion: existing.version ?? 1, operationId: crypto.randomUUID(), today: today()});
           if (newVisit) createVisit(s, {id: visitId, patientId, procedureId: form.elements.namedItem('procedureId').value, professionalId: profId, date: today(), notes: 'Aberta pelo atalho de envio da tela inicial.'});

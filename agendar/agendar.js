@@ -5,6 +5,7 @@
     API_URL: "https://rjxtxoqprnumouqakxbc.supabase.co/functions/v1/agendamento-submit",
     PUBLISHABLE_KEY: "sb_publishable_Ip14p4tUfYFjwUYaWinMlw_Gf9v0YwT",
     WHATSAPP: "5531995844803",
+    RAYANE_WHATSAPP: "5531995179545",
     TIMEOUT_MS: 20_000,
   });
   const FIRST_VISIT_LABELS = Object.freeze({
@@ -76,6 +77,8 @@
       const params = parsed.searchParams;
       const interest = clean(params.get("interesse"));
       const firstVisit = clean(params.get("primeira_visita"));
+      const rawProf = clean(params.get("prof") || params.get("profissional")).toLowerCase();
+      const prof = rawProf === "rayane" || rawProf === "prof-rayane-morais" || rawProf.includes("rayane") ? "rayane" : "";
       return {
         interesse: Object.prototype.hasOwnProperty.call(INTEREST_LABELS, interest) ? interest : "",
         primeira_visita: Object.prototype.hasOwnProperty.call(FIRST_VISIT_LABELS, firstVisit) ? firstVisit : "",
@@ -83,9 +86,10 @@
         utm_medium: sanitizeUtm(params.get("utm_medium")),
         utm_campaign: sanitizeUtm(params.get("utm_campaign")),
         utm_content: sanitizeUtm(params.get("utm_content")),
+        prof,
       };
     } catch (_) {
-      return { interesse: "", primeira_visita: "", utm_source: "", utm_medium: "", utm_campaign: "", utm_content: "" };
+      return { interesse: "", primeira_visita: "", utm_source: "", utm_medium: "", utm_campaign: "", utm_content: "", prof: "" };
     }
   };
   const formatCampaignOrigin = (campaign) => {
@@ -99,8 +103,13 @@
     const interest = clean(data.get("interesse"));
     const period = clean(data.get("periodo"));
     const originTag = formatCampaignOrigin(campaign);
+    const isRayane = Boolean(campaign && campaign.prof === "rayane");
+    const targetPhone = isRayane ? CONFIG.RAYANE_WHATSAPP : CONFIG.WHATSAPP;
+    const intro = isRayane
+      ? "Olá! Enviei uma solicitação de avaliação para a Dra. Rayane Morais pelo site."
+      : "Olá! Enviei uma solicitação pelo site da Dra. Ana Maria Jacob Estética.";
     const lines = [
-      "Olá! Enviei uma solicitação pelo site da Ana Maria Jacob Estética.",
+      intro,
       clean(protocol) ? `Código da solicitação: ${clean(protocol)}` : "",
       "",
       `Meu nome: ${clean(data.get("nome"))}`,
@@ -112,7 +121,7 @@
     if (objective) lines.push(`O que gostaria de conversar: ${objective}`);
     if (originTag) lines.push(`Campanha: ${originTag}`);
     lines.push("", "Entendi que o horário depende da confirmação da clínica.");
-    return `https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(lines.join("\n"))}`;
+    return `https://wa.me/${targetPhone}?text=${encodeURIComponent(lines.join("\n"))}`;
   };
 
   window.AMJAgendamentoSite = Object.freeze({
