@@ -27,10 +27,12 @@ export function buildSiteBooking(state,source,input,{now=new Date().toISOString(
   if(name(patient.name)!==name(source.full_name)||phone(patient.phone)!==phone(source.phone))fail('site_booking_identity_mismatch','Nome e telefone do cadastro precisam corresponder ao pedido. Confira ou corrija o cadastro antes de vincular.');
  }else{
   const p=input.new_patient;
-  if(!keys(p,['id','name','phone'])||!uuid(p.id)||name(p.name)!==name(source.full_name)||phone(p.phone)!==phone(source.phone))fail('site_booking_identity_mismatch','O novo cadastro precisa preservar nome e telefone do pedido.');
+  if(!keys(p,['id','name','phone','professionalId'])||!uuid(p.id)||name(p.name)!==name(source.full_name)||phone(p.phone)!==phone(source.phone))fail('site_booking_identity_mismatch','O novo cadastro precisa preservar nome e telefone do pedido.');
+  if(p.professionalId!==undefined&&p.professionalId!==''&&!validId(p.professionalId))fail('site_booking_invalid','Profissional responsável inválida.');
+  const profId=p.professionalId||input.appointment.professionalId||'';
   if(draft.patients.some(existing=>existing.id===p.id))fail('site_booking_id_conflict','Identificador de paciente já utilizado.',409);
   if(draft.patients.some(existing=>name(existing.name)===name(p.name)||phone(existing.phone)===phone(p.phone)))fail('site_booking_patient_ambiguous','Há cadastro com o mesmo nome ou telefone. Confira a identidade e selecione a paciente existente.');
-  try{patient=savePatient(draft,{...p,phone:phone(p.phone)},{now,today:now.slice(0,10)});}catch(error){fail('site_booking_invalid',error.message);}
+  try{patient=savePatient(draft,{...p,phone:phone(p.phone),...(profId?{professionalId:profId}:{})},{now,today:now.slice(0,10)});}catch(error){fail('site_booking_invalid',error.message);}
  }
  let appointment;try{appointment=validateClinicAppointment(draft,{...input.appointment,patientId:patient.id,status:'confirmado',appointmentType:source.interest==='retorno_acompanhamento'?'Retorno':'Avaliação'});}catch(error){fail('site_booking_slot_invalid',error.message);}
  draft.appointments.push(appointment);

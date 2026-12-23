@@ -2,7 +2,16 @@ import {recycleDeleteButton,openRecycleConfirmation} from './recycle-ui.mjs';
 import {cents,dateKey} from './domain.mjs';
 import {isConnected,getActorContext} from './runtime-store.mjs';
 const modeText=(local,connected)=>isConnected()?connected:local;
-export const canManageSystemConfig=()=>{if(!isConnected())return true;const a=getActorContext();if(!a)return false;return a.isSystemAdmin===true;};
+export const SYSTEM_ADMIN_USER_ID='c069aff2-9b81-408d-8dfe-3411f9c9419b';
+export const canManageSystemConfig=(ctx)=>{
+  const connected=ctx&&Object.hasOwn(ctx,'connected')?Boolean(ctx.connected):isConnected();
+  if(!connected)return true;
+  const a=ctx&&Object.hasOwn(ctx,'actor')?ctx.actor:getActorContext();
+  if(!a||a.isSystemAdmin!==true)return false;
+  if(a.actorId&&String(a.actorId).toLowerCase()!==SYSTEM_ADMIN_USER_ID)return false;
+  return true;
+};
+const requireSystemAdmin=()=>{if(!canManageSystemConfig())throw Error('Somente o Administrador do sistema (Neri) pode alterar configurações estruturais da clínica.');};
 import {WEEKDAYS,CLINIC_ROLES,DEFAULT_PROFESSIONAL_ID,clinicConfig,attendingProfessionals,professionalName,effectiveProfessional,parseBreaks,saveClinicSettings,saveProfessional,saveHoliday,saveBlock,getAvailableSlots,scheduleClinicAppointment,pendingReturns,cancelExpectedReturn,saveMonthlyGoal,getMonthlyGoal,saveClinicPreferences,getClinicAlerts,dismissClinicAlert,ensureClinic,clinicScheduleWarnings} from './clinic-domain.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -108,13 +117,14 @@ export function mountClinic(host,{getState,mutate,notify=()=>{},rerender=()=>{}}
         formEl.closest('[data-agenda-support]').querySelector('[data-clinic-slots]').innerHTML=slotsMarkup(getState(),query);return;
       }
       if(type==='settings'){
+        requireSystemAdmin();
         const weekly=WEEKDAYS.map((_,day)=>({day,enabled:f.has('enabled-'+day),start:read('start-'+day),end:read('end-'+day),breaks:parseBreaks(read('breaks-'+day))}));
         await save(s=>saveClinicSettings(s,{name:read('name'),weekly}),formEl);
-      }else if(type==='professional')await save(s=>saveProfessional(s,{id:read('id')||undefined,name:read('name'),legalName:read('legalName'),specialty:read('specialty'),role:read('role'),brandName:read('brandName'),councilCredential:read('councilCredential'),taxId:read('taxId'),pixKey:read('pixKey'),whatsapp:read('whatsapp'),instagram:read('instagram'),logoUrl:read('logoUrl'),active:f.has('active')}),formEl);
+      }else if(type==='professional'){requireSystemAdmin();await save(s=>saveProfessional(s,{id:read('id')||undefined,name:read('name'),legalName:read('legalName'),specialty:read('specialty'),role:read('role'),brandName:read('brandName'),councilCredential:read('councilCredential'),taxId:read('taxId'),pixKey:read('pixKey'),whatsapp:read('whatsapp'),instagram:read('instagram'),logoUrl:read('logoUrl'),active:f.has('active')}),formEl);}
       else if(type==='block')await save(s=>saveBlock(s,{professionalId:read('professionalId'),reason:read('reason'),date:read('date'),endDate:read('endDate'),start:read('start'),end:read('end'),repeat:read('repeat')}),formEl);
-      else if(type==='holiday')await save(s=>saveHoliday(s,{date:read('date'),reason:read('reason')}),formEl);
-      else if(type==='goal'){const target=cents(read('target'));await save(s=>saveMonthlyGoal(s,{month:read('month'),basis:read('basis'),target}),formEl);}
-      else if(type==='preferences')await save(s=>saveClinicPreferences(s,{internalAlerts:f.has('internalAlerts'),returnAlerts:f.has('returnAlerts'),appointmentAlerts:f.has('appointmentAlerts'),reminderMinutes:Number(f.get('reminderMinutes'))}),formEl);
+      else if(type==='holiday'){requireSystemAdmin();await save(s=>saveHoliday(s,{date:read('date'),reason:read('reason')}),formEl);}
+      else if(type==='goal'){requireSystemAdmin();const target=cents(read('target'));await save(s=>saveMonthlyGoal(s,{month:read('month'),basis:read('basis'),target}),formEl);}
+      else if(type==='preferences'){requireSystemAdmin();await save(s=>saveClinicPreferences(s,{internalAlerts:f.has('internalAlerts'),returnAlerts:f.has('returnAlerts'),appointmentAlerts:f.has('appointmentAlerts'),reminderMinutes:Number(f.get('reminderMinutes'))}),formEl);}
       else if(type==='booking')await save(s=>scheduleClinicAppointment(s,{patientId:read('patientId'),professionalId:read('professionalId'),date:read('date'),time:read('time'),duration:Number(f.get('duration')),service:read('service').trim(),status:'agendado',...(read('expectedReturnId')?{expectedReturnId:read('expectedReturnId')}:{})}),formEl);
     }catch(e){showError(e,formEl);}
   };
@@ -123,12 +133,14 @@ export function mountClinic(host,{getState,mutate,notify=()=>{},rerender=()=>{}}
     const action=button.dataset.clinicAction,id=button.dataset.id;
     try{
       if(action==='edit-professional'){
+        requireSystemAdmin();
         const p=clinicConfig(getState()).professionals.find(p=>p.id===id);if(!p)throw Error('Integrante indisponível.');
         const f=host.querySelector('[data-clinic-form="professional"]');for(const key of ['id','name','legalName','specialty','role','brandName','councilCredential','taxId','pixKey','whatsapp','instagram','logoUrl'])if(f.elements.namedItem(key))f.elements.namedItem(key).value=p[key]||'';f.elements.namedItem('active').checked=p.active;f.elements.namedItem('name').focus();
-      }else if(action==='clear-professional'){const f=host.querySelector('[data-clinic-form="professional"]');f.reset();delete f.dataset.unsaved;f.elements.namedItem('id').value='';f.elements.namedItem('name').focus();}
+      }else if(action==='clear-professional'){requireSystemAdmin();const f=host.querySelector('[data-clinic-form="professional"]');f.reset();delete f.dataset.unsaved;f.elements.namedItem('id').value='';f.elements.namedItem('name').focus();}
       else if(action==='remove-block')await save(s=>{const b=s.clinic.blocks.find(b=>b.id===id);if(!b)throw Error('Bloqueio indisponível.');b.active=false;});
-      else if(action==='remove-holiday')openRecycleConfirmation({getState,mutate,notify,rerender,target:{type:'holidays',id}});
+      else if(action==='remove-holiday'){requireSystemAdmin();openRecycleConfirmation({getState,mutate,notify,rerender,target:{type:'holidays',id}});}
       else if(action==='edit-goal'){
+        requireSystemAdmin();
         const goal=getMonthlyGoal(getState(),button.dataset.month),f=host.querySelector('[data-clinic-form="goal"]');f.elements.namedItem('month').value=goal.month;f.elements.namedItem('basis').value=goal.basis;f.elements.namedItem('target').value=(goal.target/100).toFixed(2).replace('.',',');f.elements.namedItem('target').focus();
       }else if(action==='dismiss-alert')await save(s=>dismissClinicAlert(s,id));
       else if(action==='cancel-return')await save(s=>cancelExpectedReturn(s,id));

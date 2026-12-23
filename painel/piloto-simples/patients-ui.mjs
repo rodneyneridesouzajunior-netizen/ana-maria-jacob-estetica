@@ -10,10 +10,14 @@ import {attendingProfessionals,professionalName,DEFAULT_PROFESSIONAL_ID} from '.
 import {currentProfessional} from './team-identity.mjs';
 const inferPatientProfessional=(state,p)=>{
  if(p.professionalId)return p.professionalId;
- const lastVisit=(state.visits||[]).filter(v=>v.patientId===p.id&&v.professionalId).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0];
+ const visits=(state.visits||[]).filter(v=>v.patientId===p.id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+ const lastVisit=visits.find(v=>v.professionalId);
  if(lastVisit?.professionalId)return lastVisit.professionalId;
- const lastAppt=(state.appointments||[]).filter(a=>a.patientId===p.id&&a.professionalId).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0];
- return lastAppt?.professionalId||'';
+ const appts=(state.appointments||[]).filter(a=>a.patientId===p.id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+ const lastAppt=appts.find(a=>a.professionalId);
+ if(lastAppt?.professionalId)return lastAppt.professionalId;
+ if(visits.length||appts.length)return DEFAULT_PROFESSIONAL_ID;
+ return '';
 };
 const date=value=>value?value.split('-').reverse().join('/'):'Sem atendimento concluído';
 const initials=name=>String(name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();

@@ -4,14 +4,14 @@
   "files": [
     {
       "name": "operations-domain.mjs",
-      "sourceSha256": "f5cd2de2e535a8ce1f17c2f9a89c64b931c62297252c30a3961456a77dc95a25",
-      "generatedSha256": "9c1096ba61c91bed53a976de9544ca8b116eeb298b663d2725e6db033d9b222b",
+      "sourceSha256": "66e694f86ba9bdab241d305af5ee8d359994171efd885274348f77adf573e757",
+      "generatedSha256": "2f553746e49c66a8405e9d0efc71cb872cd56952789ad7c8cc75746219906de7",
       "mode": "exact-copy"
     },
     {
       "name": "clinic-domain.mjs",
-      "sourceSha256": "28ec00f23f1e8c6e0f0fc6ac15c33dd82267e6f0434b058c463a9697de0427b8",
-      "generatedSha256": "394d93f4fdbf58b9c281088f66a122539350f9dc436556d5c5dc63a451ea17fe",
+      "sourceSha256": "598e9d6513049a8a8e5ee963d60038710baf6fc359ce75e43eab041ee809fc62",
+      "generatedSha256": "2b55614731879a6fbd83b2b0c26a7185cb52a83f1c5d0b3beff8c09c0aabef20",
       "mode": "exact-copy"
     },
     {

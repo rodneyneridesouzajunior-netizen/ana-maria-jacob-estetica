@@ -620,3 +620,210 @@ test('documentos, /documento/, WhatsApp, orçamento e PDF assinado renderizam a 
   );
   assert.equal(fallbackBytes[0], 37);
 });
+
+test('clínica sintética vs primária: status_configuracao_clinica, configurar_documentos_procedimento e emitir_documento_paciente', async () => {
+  const SYNTHETIC_CLINIC_ID = uuid('7');
+  const SYNTHETIC_OWNER_ID = uuid('8');
+  const SYNTHETIC_PROF_ID = uuid('9');
+
+  const initial = emptyState();
+  initial.revision = 1;
+  initial.clinic.professionals.push({id: 'prof-rayane-morais', name: 'Dra. Rayane Morais', role: 'profissional', active: true, canAttend: true});
+  saveProfessional(initial, {
+    id: 'prof-rayane-morais',
+    name: 'Dra. Rayane Morais',
+    legalName: 'Rayane Kamila Morais',
+    role: 'profissional',
+    councilCredential: 'COREN/MG 503.414',
+    whatsapp: '5531995179545',
+    active: true,
+  });
+  saveTemplate(initial, {
+    id: 'tpl-termo-m2',
+    kind: 'termo',
+    title: 'Termo de Toxina Botulínica',
+    body: 'Profissional: Ana Maria Costa Jacob, CRF/MG 40880.',
+    blocks: [],
+    questions: [],
+  });
+  saveProcedure(initial, {
+    operationId: 'proc-m2',
+    today: '2026-12-23',
+    now: '2026-12-23T01:00:00.000Z',
+    data: {
+      id: 'proc-m2-1',
+      name: 'Toxina Botulínica',
+      price: 120000,
+      cost: 20000,
+      duration: null,
+      consentTemplateId: 'tpl-termo-m2',
+    },
+  });
+  initial.patients.push({
+    id: 'pat-rayane',
+    name: 'Mariana Paciente',
+    cpf: '52998224725',
+    birthDate: '1992-05-10',
+    phone: '31991112233',
+    professionalId: 'prof-rayane-morais',
+  });
+  initial.visits.push({
+    id: 'vis-rayane',
+    patientId: 'pat-rayane',
+    professionalId: 'prof-rayane-morais',
+    status: 'rascunho',
+    date: '2026-12-23',
+  });
+  prepareDocument(initial, {
+    id: 'doc-m2-rayane',
+    templateId: 'tpl-termo-m2',
+    patientId: 'pat-rayane',
+    visitId: 'vis-rayane',
+  });
+
+  let storedRow = {revision: 1, state: initial, state_hash: await hash(stable(initial))};
+  let currentActor = null;
+  const issues = new Map();
+
+  const repository = {
+    load: async () => structuredClone(storedRow),
+    photos: async () => [],
+    operation: async () => null,
+    version: async () => structuredClone(storedRow),
+    clinicalSettings: async ({p_actor}) => ({members: [], profiles: [], policies: [], actor_id: p_actor}),
+    clinicalConfigurationOperation: async () => null,
+    configureClinicalPolicy: async (args) => ({
+      id: args.p_operation,
+      procedure_id: args.p_procedure,
+      procedure_version: args.p_procedure_version,
+      requirements: args.p_requirements,
+      status: args.p_status,
+      version: 1,
+      replayed: false,
+    }),
+    customIssue: async ({p_id}) => issues.get(p_id) || null,
+    customTokenHash: async (issue) => digest('tok-' + issue.id),
+    customIssueCreate: async ({p_snapshot}) => {
+      const saved = {...p_snapshot, status: 'issued', issued_at: '2026-12-23T01:00:00.000Z'};
+      issues.set(saved.id, saved);
+      return saved;
+    },
+    customPublicURL: async (issue) => `https://anamariajacob.com.br/documento/#token=${issue.id}.${'a'.repeat(64)}`,
+    commit: async ({p_state, p_state_hash}) => {
+      storedRow = {revision: p_state.revision, state: structuredClone(p_state), state_hash: p_state_hash};
+      return {...storedRow, replayed: false};
+    },
+  };
+
+  const handler = createWorkspaceHandler({
+    authenticate: async () => currentActor,
+    authorize: async () => ({mode: 'admin_session'}),
+    repository,
+    now: () => '2026-12-23T01:00:00.000Z',
+  });
+  const post = async (payload) => {
+    const res = await handler(new Request('https://anamariajacob.com.br/workspace', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Origin: 'https://anamariajacob.com.br'},
+      body: JSON.stringify(payload),
+    }));
+    return {status: res.status, body: await res.json()};
+  };
+
+  // 1. Clínica sintética: owner diferente de Neri é system_admin (preserva contratos de testes)
+  currentActor = {
+    authMethod: 'supabase_auth',
+    role: 'owner',
+    aal: 'aal2',
+    clinicId: SYNTHETIC_CLINIC_ID,
+    userId: SYNTHETIC_OWNER_ID,
+    displayName: 'Owner Sintético',
+    sessionId: uuid('1'),
+  };
+  const ownerPolicy = await post({
+    acao: 'configurar_documentos_procedimento',
+    operation_id: uuid('a'),
+    procedure_id: 'proc-m2-1',
+    procedure_version: 1,
+    requirements: [{template_id: 'tpl-termo-m2', source_type: 'custom_doc'}],
+    expected_version: 0,
+    status: 'active',
+    reason: 'Política permitida ao owner sintético',
+    confirmed: true,
+  });
+  assert.equal(ownerPolicy.status, 200);
+  assert.equal(ownerPolicy.body.is_system_admin, true);
+
+  // 2. Clínica sintética: professional é bloqueado em configurar_documentos_procedimento e em alteração estrutural de clinic,
+  //    mas pode ler status_configuracao_clinica e emitir documento com a marca da Dra. Rayane.
+  currentActor = {
+    authMethod: 'supabase_auth',
+    role: 'professional',
+    aal: 'aal2',
+    clinicId: SYNTHETIC_CLINIC_ID,
+    userId: SYNTHETIC_PROF_ID,
+    displayName: 'Profissional Sintética',
+    sessionId: uuid('2'),
+  };
+  const statusCfg = await post({
+    acao: 'status_configuracao_clinica',
+    operation_id: uuid('a'),
+    kind: 'policy',
+  });
+  assert.equal(statusCfg.status, 200);
+  assert.equal(statusCfg.body.is_system_admin, false);
+
+  const profPolicy = await post({
+    acao: 'configurar_documentos_procedimento',
+    operation_id: uuid('b'),
+    procedure_id: 'proc-m2-1',
+    procedure_version: 1,
+    requirements: [{template_id: 'tpl-termo-m2', source_type: 'custom_doc'}],
+    expected_version: 0,
+    status: 'active',
+    reason: 'Bloqueado para professional',
+    confirmed: true,
+  });
+  assert.equal(profPolicy.status, 403);
+  assert.equal(profPolicy.body.codigo, 'system_admin_required');
+
+  const profClinicCommit = await post({
+    acao: 'commit',
+    operation_id: uuid('c'),
+    expected_revision: storedRow.revision,
+    state: {...structuredClone(storedRow.state), clinic: {...storedRow.state.clinic, name: 'Hack'}},
+  });
+  assert.equal(profClinicCommit.status, 403);
+  assert.equal(profClinicCommit.body.codigo, 'system_admin_required');
+
+  const issuedRes = await post({
+    acao: 'emitir_documento_paciente',
+    operation_id: uuid('d'),
+    expected_revision: storedRow.revision,
+    document_id: 'doc-m2-rayane',
+    expires_in_days: 7,
+  });
+  assert.equal(issuedRes.status, 200);
+  const storedIssue = issues.get(uuid('d'));
+  assert.equal(storedIssue.confirmation.professional_brand.id, 'prof-rayane-morais');
+  assert.match(storedIssue.snapshot.body, /Rayane Kamila Morais, COREN\/MG 503\.414/);
+});
+
+test('migration SQL trava app_workspace_commit para não-Neri e crm-fichas libera apenas listar_solicitacoes_site para professional', () => {
+  const migrationSql = readFileSync(
+    resolve(REPO_ROOT, 'supabase/migrations/20261223020000_workspace_commit_admin_lock_and_crm_site_list.sql'),
+    'utf8',
+  );
+  assert.match(migrationSql, /create or replace function public\.app_workspace_commit\(/i);
+  assert.match(migrationSql, /34a18ef9-28c2-426a-afb3-eaa732ffed58/);
+  assert.match(migrationSql, /c069aff2-9b81-408d-8dfe-3411f9c9419b/);
+  assert.match(migrationSql, /-\s*'blocks'\s*-\s*'readAlerts'/i);
+  assert.match(migrationSql, /raise exception 'system_admin_required' using errcode = '42501'/i);
+  assert.match(migrationSql, /create or replace function public\.crm_site_booking_list_workspace\(/i);
+  assert.match(migrationSql, /role in \('owner', 'professional'\)/i);
+
+  const crmIndex = readFileSync(resolve(REPO_ROOT, 'supabase/functions/crm-fichas/index.ts'), 'utf8');
+  assert.match(crmIndex, /SITE_LIST_AUTH_CONFIG/);
+  assert.match(crmIndex, /context\.role !== "owner" && action !== "listar_solicitacoes_site"/);
+  assert.match(crmIndex, /crm_site_booking_list_workspace/);
+});

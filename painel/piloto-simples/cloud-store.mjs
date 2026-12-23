@@ -37,7 +37,9 @@ export function createCloudStore({session,fetchImpl=globalThis.fetch,timeoutMs=2
     if(!plain(data)||data.ok!==true||data.auth_method!=='supabase_auth'||!['owner','professional'].includes(data.role)||!uuidValue(data.clinic_id))throw fail('invalid_response','O servidor não confirmou uma resposta autenticada compatível.',{uncertain:write});
     if(clinicId&&clinicId!==data.clinic_id){invalidate('clinic_changed');throw fail('clinic_changed','A clínica mudou. Entre novamente.');}
     if(actorContext?.role&&actorContext.role!==data.role){invalidate('role_changed');throw fail('role_changed','O perfil de acesso mudou. Entre novamente.');}
-    actorContext={role:data.role,actorId:data.actor_id||null,actorName:data.actor_name||null,isSystemAdmin:data.is_system_admin===true||(data.role==='owner'&&data.actor_id==='c069aff2-9b81-408d-8dfe-3411f9c9419b')};
+    const actorId=typeof data.actor_id==='string'?data.actor_id.toLowerCase():null;
+    const isAdmin=data.is_system_admin===true||(data.is_system_admin!==false&&data.role==='owner'&&actorId==='c069aff2-9b81-408d-8dfe-3411f9c9419b');
+    actorContext={role:data.role,actorId,actorName:data.actor_name||null,isSystemAdmin:isAdmin};
     return data;
   }
   async function request(payload,{write=false,multipart=false}={}) {

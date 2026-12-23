@@ -19,6 +19,10 @@ const AUTH_CONFIG: DualAuthConfig = {
   allowedRoles: ["owner"],
   requireAal2: true,
 };
+const SITE_LIST_AUTH_CONFIG: DualAuthConfig = {
+  ...AUTH_CONFIG,
+  allowedRoles: ["owner", "professional"],
+};
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_PAGE_SIZE = 200;
@@ -447,6 +451,19 @@ export function tenantFromContext(context: DualAuthContext): { clinicId: string;
   return { clinicId: context.clinicId, userId: context.userId };
 }
 
+export function tenantFromSiteListContext(
+  context: DualAuthContext,
+): { clinicId: string; userId: string } {
+  if (
+    context.authMethod !== "supabase_auth" ||
+    (context.role !== "owner" && context.role !== "professional") ||
+    context.aal !== "aal2" || !validUuid(context.clinicId) || !validUuid(context.userId)
+  ) {
+    throw new ApiError(403, "owner_mfa_required", "Use uma conta autorizada individual com MFA.");
+  }
+  return { clinicId: context.clinicId, userId: context.userId };
+}
+
 async function admin(path: string, method = "GET", body?: JsonRecord): Promise<AdminResult> {
   if (!SUPABASE_URL || !SERVICE_ROLE) {
     throw new ApiError(503, "backend_unavailable", "Backend temporariamente indisponível.");
@@ -751,8 +768,12 @@ async function listSiteRequests(
   status = "pending",
   limit = 100,
   offset = 0,
+  role: "owner" | "professional" = "owner",
 ): Promise<{ items: JsonRecord[]; pending: number; total: number; hasMore: boolean }> {
-  const result = await rpc("crm_site_booking_list", {
+  const rpcName = role === "professional"
+    ? "crm_site_booking_list_workspace"
+    : "crm_site_booking_list";
+  const result = await rpc(rpcName, {
     p_clinic_id: clinicId,
     p_actor_id: userId,
     p_status: status,
@@ -1016,14 +1037,15 @@ async function handleSiteRequestList(
   context: DualAuthContext,
   payload: JsonRecord,
 ): Promise<Response> {
-  const { clinicId, userId } = tenantFromContext(context);
+  const { clinicId, userId } = tenantFromSiteListContext(context);
   const status = optionalText(payload.status, "status", 20) || "pending";
   if (!["pending", "accepted", "archived", "all"].includes(status.toLowerCase())) {
     throw new ApiError(422, "invalid_status", "Status inválido.");
   }
   const limit = integerValue(payload.limit, "limit", 100, 1, MAX_PAGE_SIZE);
   const offset = integerValue(payload.offset, "offset", 0, 0, MAX_OFFSET);
-  const result = await listSiteRequests(clinicId, userId, status.toLowerCase(), limit, offset);
+  const role = context.role === "professional" ? "professional" : "owner";
+  const result = await listSiteRequests(clinicId, userId, status.toLowerCase(), limit, offset, role);
   return success(req, context, {
     solicitacoes_site: result.items,
     resumo: { solicitacoes_site_pendentes: result.pending },
@@ -1467,8 +1489,17 @@ export async function handleRequest(req: Request): Promise<Response> {
 
   let context: DualAuthContext;
   try {
-    context = await authenticateDual(req, AUTH_CONFIG);
-    tenantFromContext(context);
+    try {
+      context = await authenticateDual(req, AUTH_CONFIG);
+      tenantFromContext(context);
+    } catch (primaryError) {
+      if (primaryError instanceof DualAuthError && primaryError.code === "role_forbidden") {
+        context = await authenticateDual(req, SITE_LIST_AUTH_CONFIG);
+        tenantFromSiteListContext(context);
+      } else {
+        throw primaryError;
+      }
+    }
   } catch (error) {
     if (error instanceof DualAuthError) {
       if (error.auditContext) {
@@ -1492,6 +1523,9 @@ export async function handleRequest(req: Request): Promise<Response> {
     const envelope = await readJsonBody(req);
     action = requiredText(pick(envelope, "action", "acao"), "action", 2, 80).toLowerCase();
     if (!SAFE_ACTION.test(action)) throw new ApiError(422, "invalid_action", "Ação inválida.");
+    if (context.role !== "owner" && action !== "listar_solicitacoes_site") {
+      throw new ApiError(403, "owner_mfa_required", "Use uma conta proprietária individual com MFA.");
+    }
     const payload = isRecord(envelope.payload) ? envelope.payload : envelope;
     entityId = optionalUuid(
       pick(payload, "solicitacao_id", "site_request_id", "lead_id", "id"),

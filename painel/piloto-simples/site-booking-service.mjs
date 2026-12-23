@@ -35,7 +35,7 @@ export function createSiteBookingService({session,fetchImpl=globalThis.fetch,tim
  }
  return Object.freeze({session,
   list:filters=>call('listar_pedidos_agenda',filters),
-  schedule(input){check(generation);if(pending||busy)throw failure('booking_pending','Confira o agendamento anterior antes de criar outro.');const operation_id=uuidFactory();if(!uuid(operation_id))throw failure('invalid_operation','Não foi possível identificar a operação.');pending={payload:{...structuredClone(input),operation_id},rejected:false};return send();},
+  schedule(input){check(generation);if(pending||busy)throw failure('booking_pending','Confira o agendamento anterior antes de criar outro.');const operation_id=uuidFactory();if(!uuid(operation_id))throw failure('invalid_operation','Não foi possível identificar a operação.');const payload={...structuredClone(input),operation_id};if(payload.new_patient&&typeof payload.new_patient==='object'&&!payload.new_patient.professionalId&&payload.appointment?.professionalId){payload.new_patient={...payload.new_patient,professionalId:payload.appointment.professionalId};}pending={payload,rejected:false};return send();},
   retry:send,
   async resolve(){check(generation);if(busy||!pending||pending.rejected)throw failure('booking_pending','Não há gravação incerta para conferir.');const selected=pending,turn=generation;busy=true;try{const result=await call('status_agendamento_site',{operation_id:selected.payload.operation_id});return result.operation===null?{pending:true}:receipt(result,selected.payload,{status:true});}finally{if(turn===generation)busy=false;}},
   getPending:()=>pending?structuredClone(pending):null,isBusy:()=>busy,

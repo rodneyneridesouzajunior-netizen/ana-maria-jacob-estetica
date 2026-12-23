@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seed} from '../domain.mjs';
 import {identityFields,findPatientForIdentity,planPatientFromIdentity,applyPatientPlan,needsPatientData,syncAnamnesePatients,describeSync,SYNC_STORAGE_KEY} from '../anamnese-patient-sync.mjs';
+import {configureAccount,configureIdentity,clearAccount} from '../current-account.mjs';
+import {defaultClinic} from '../clinic-domain.mjs';
 import {createClinicalBridgeService} from '../clinical-bridge-service.mjs';
 import {emptyState,validateTransition} from '../../../supabase/functions/app-workspace/rules.mjs';
 import {createWorkspaceHandler} from '../../../supabase/functions/app-workspace/handler.mjs';
@@ -87,4 +89,27 @@ test('cliente: o serviço só pede identidade de anamnese com identificadores v�
   const service=createClinicalBridgeService({session,request:async(endpoint,action,payload)=>{sent.push([endpoint,action,payload]);return{ok:true,auth_method:'supabase_auth',role:'owner',clinic_id:id('1'),identity:identity()};}});
   const good={source_kind:'anamnese',source_id:id('4'),expected_source_fingerprint:'e'.repeat(64)};assert.deepEqual((await service.documentIdentity(good)).identity,identity());assert.deepEqual(sent,[['app-workspace','identidade_documento_original',good]]);
   for(const bad of [{...good,source_kind:'documento_clinico'},{...good,source_id:'x'},{...good,expected_source_fingerprint:'abc'},{...good,extra:1}])assert.throws(()=>service.documentIdentity(bad));
+});
+
+test('atribui professionalId da profissional logada ou informada ao criar/completar paciente pela anamnese',async t=>{
+  t.after(()=>clearAccount());
+  const clinic=defaultClinic();
+  clinic.professionals.push({id:'prof-rayane-morais',name:'Dra. Rayane Morais',role:'profissional',active:true,canAttend:true});
+  configureAccount({userId:'f0677a31-802c-4133-b9c7-25bb692a8e83',email:'rayanekamila@gmail.com'});
+  configureIdentity({accountId:'f0677a31-802c-4133-b9c7-25bb692a8e83',accountName:'Dra. Rayane Morais',professionalIds:['prof-rayane-morais']});
+
+  const s=seed();s.clinic=clinic;
+  const plan=planPatientFromIdentity(s.patients,identity(),{today});
+  const created=applyPatientPlan(s,plan,{today,patientId:'pat-rayane'});
+  assert.equal(created.professionalId,'prof-rayane-morais');
+
+  // Se paciente manual já tem vínculo com Ana, o update não sobrescreve
+  const anaPat={id:'pat-ana',name:'Maria Teste Silva',professionalId:'amj-principal',version:1,createdAt:'2026-11-01T12:00:00.000Z',updatedAt:'2026-11-01T12:00:00.000Z'};
+  const state={...emptyState(),clinic,patients:[anaPat]};
+  const service={
+    listDocuments:async()=>({documents:[listed('5',{identity:{name:'Maria Teste Silva',cpf_masked:'•••••••••35',birth_date:'1985-03-02',phone_masked:'•••••••4444'}})]}),
+    documentIdentity:async()=>({identity:{name:'Maria Teste Silva',cpf:'11144477735',birth_date:'1985-03-02',phone:'31955554444'}}),
+  };
+  await syncAnamnesePatients({service,getState:()=>state,persist:async fn=>fn(state),storage:memory(),today});
+  assert.equal(state.patients[0].professionalId,'amj-principal');
 });

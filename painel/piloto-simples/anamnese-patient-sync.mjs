@@ -1,6 +1,7 @@
 // Liga a anamnese recebida pelo site ao cadastro da paciente: cria o cadastro que falta e completa
 // CPF, data de nascimento e WhatsApp que estiverem em branco. Nunca troca um dado já preenchido.
 import {savePatient,validCPF} from './patients-domain.mjs';
+import {currentProfessional} from './team-identity.mjs';
 
 const digits=value=>String(value??'').replace(/\D/g,'');
 const fold=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,' ');
@@ -30,9 +31,10 @@ export function planPatientFromIdentity(patients,identity,{today}){
   return{action:Object.keys(patch).length?'update':'none',patient,patch,conflicts,name:patient.name};
 }
 /** Aplica o plano no estado (dentro de um salvamento do app). */
-export function applyPatientPlan(state,plan,{today,operationId=crypto.randomUUID(),patientId=crypto.randomUUID()}={}){
-  if(plan.action==='create')return savePatient(state,{id:patientId,...plan.data},{expectedVersion:0,operationId,today});
-  if(plan.action==='update'){const current=state.patients.find(p=>p.id===plan.patient.id);if(!current)throw Error('Cadastro não encontrado.');const patch={};for(const [key,value] of Object.entries(plan.patch))if(!String(current[key]??'').trim())patch[key]=value;if(!Object.keys(patch).length)return current;return savePatient(state,{...current,...patch},{expectedVersion:current.version??1,operationId,today});}
+export function applyPatientPlan(state,plan,{today,operationId=crypto.randomUUID(),patientId=crypto.randomUUID(),professionalId}={}){
+  const resolvedProfId=String(professionalId??currentProfessional(state)?.id??'').trim();
+  if(plan.action==='create')return savePatient(state,{id:patientId,...plan.data,...(resolvedProfId?{professionalId:resolvedProfId}:{})},{expectedVersion:0,operationId,today});
+  if(plan.action==='update'){const current=state.patients.find(p=>p.id===plan.patient.id);if(!current)throw Error('Cadastro não encontrado.');const patch={};for(const [key,value] of Object.entries(plan.patch))if(!String(current[key]??'').trim())patch[key]=value;if(resolvedProfId&&!String(current.professionalId??'').trim())patch.professionalId=resolvedProfId;if(!Object.keys(patch).length)return current;return savePatient(state,{...current,...patch},{expectedVersion:current.version??1,operationId,today});}
   return null;
 }
 /** Pela lista (com CPF e telefone mascarados), diz se ainda falta trazer os dados desta anamnese. */
@@ -48,7 +50,7 @@ function writeDone(storage,done){try{storage?.setItem(SYNC_STORAGE_KEY,JSON.stri
  * Confere as anamneses recebidas e alimenta os cadastros. Devolve o que foi criado, completado e divergente.
  * service: ponte clínica (listDocuments + documentIdentity). persist(update): salvamento do app.
  */
-export async function syncAnamnesePatients({service,getState,persist,storage,today,limit=50}){
+export async function syncAnamnesePatients({service,getState,persist,storage,today,limit=50,professionalId}){
   const result={created:[],updated:[],conflicts:[],checked:0,failed:''};
   if(typeof service?.listDocuments!=='function'||typeof service?.documentIdentity!=='function')return{...result,failed:'unsupported'};
   const listing=await service.listDocuments({limit});const done=readDone(storage);
@@ -58,7 +60,7 @@ export async function syncAnamnesePatients({service,getState,persist,storage,tod
     catch(error){result.failed=error?.code||'failed';break;}
     result.checked++;const plan=planPatientFromIdentity(getState().patients||[],answer?.identity,{today});
     if(plan.action==='create'||plan.action==='update'){
-      try{await persist(state=>{applyPatientPlan(state,planPatientFromIdentity(state.patients||[],answer.identity,{today}),{today});});}
+      try{await persist(state=>{applyPatientPlan(state,planPatientFromIdentity(state.patients||[],answer.identity,{today}),{today,professionalId});});}
       catch(error){result.failed=error?.message||'failed';break;}
       (plan.action==='create'?result.created:result.updated).push(plan.name);
     }

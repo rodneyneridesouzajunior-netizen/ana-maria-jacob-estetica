@@ -60,7 +60,8 @@ export function confirmSiteRequest(state,{requestId,patientId,newPatient,appoint
     const matches=findRequestPatientMatches(draft,request);
     if(matches.length&&!confirmedAmbiguity)throw Error('Já há cadastro com o mesmo nome ou contato. Selecione explicitamente a paciente; não criaremos um cadastro ambíguo.');
     const supplied=typeof newPatient==='object'?newPatient:{};
-    const value={...supplied,id:supplied.id||uid(),name:supplied.name??request.name,phone:supplied.phone??request.phone,notes:supplied.notes||''};
+    const inheritedProf=supplied.professionalId||appointment?.professionalId;
+    const value={...supplied,id:supplied.id||uid(),name:supplied.name??request.name,phone:supplied.phone??request.phone,notes:supplied.notes||'',...(inheritedProf?{professionalId:inheritedProf}:{})};
     if(draft.patients.some(p=>p.id===value.id))throw Error('O identificador do novo cadastro já existe. Selecione a paciente existente.');
     patient=savePatient(draft,value);
   }else throw Error('Selecione explicitamente a paciente ou a opção de criar cadastro.');

@@ -128,8 +128,9 @@ export function saveBlock(state,input){
   return item;
 }
 function effectiveWeeklyFor(clinic,person){return Array.isArray(person?.weekly)&&person.weekly.length===7?person.weekly:clinic.weekly;}
-function availabilityError(state,item,excludeId){
-  const c=clinicConfig(state),professionalId=effectiveProfessional(item),start=timeMinutes(item.time),end=start+item.duration;
+const safeDuration=value=>{const n=Number(value);return value!==null&&value!==undefined&&value!==''&&Number.isFinite(n)&&n>0?n:60;};
+export function availabilityError(state,item,excludeId){
+  const c=clinicConfig(state),professionalId=effectiveProfessional(item),start=timeMinutes(item.time),end=start+safeDuration(item.duration);
   const person=c.professionals.find(p=>p.id===professionalId);
   if(!person||!person.active||person.canAttend===false||person.role==='secretaria')return 'Selecione um profissional ativo que realiza atendimentos.';
   const holiday=c.holidays.find(h=>h.date===item.date);if(holiday)return `Clínica fechada nesta data: ${holiday.reason}.`;
@@ -139,7 +140,7 @@ function availabilityError(state,item,excludeId){
   if(day.breaks.some(b=>overlaps(start,end,timeMinutes(b.start),timeMinutes(b.end))))return 'O atendimento coincide com um intervalo da clínica.';
   const block=c.blocks.find(b=>blockApplies(b,item.date,professionalId)&&overlaps(start,end,timeMinutes(b.start),timeMinutes(b.end)));
   if(block)return `Horário bloqueado: ${block.reason}.`;
-  const conflict=(state.appointments||[]).find(a=>a.id!==excludeId&&a.id!==item.id&&a.date===item.date&&!CANCELLED.has(a.status)&&(effectiveProfessional(a)===professionalId||(item.patientId&&a.patientId===item.patientId))&&overlaps(start,end,timeMinutes(a.time),timeMinutes(a.time)+a.duration));
+  const conflict=(state.appointments||[]).find(a=>a.id!==excludeId&&a.id!==item.id&&a.date===item.date&&!CANCELLED.has(a.status)&&(effectiveProfessional(a)===professionalId||(item.patientId&&a.patientId===item.patientId))&&overlaps(start,end,timeMinutes(a.time),timeMinutes(a.time)+safeDuration(a.duration)));
   if(conflict)return effectiveProfessional(conflict)!==professionalId?'A paciente já tem atendimento com outro profissional neste intervalo.':'Já existe um atendimento deste profissional nesse intervalo.';
   return null;
 }

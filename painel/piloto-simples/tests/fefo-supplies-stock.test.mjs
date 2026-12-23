@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seed} from '../domain.mjs';
+import {seed,dateKey} from '../domain.mjs';
 import {moveToRecycleBin} from '../recycle-bin.mjs';
 import {validateBackupState} from '../backup.mjs';
 import {
@@ -275,20 +275,23 @@ test('fluxo real Nabota 100 U e Dysport 300 U: leitura de frasco aberto + retorn
 
 test('painel executivo do estoque, rastreabilidade ANVISA e compra de lote lançada como despesa no Financeiro',async()=>{
   const s=clinicState();
+  const realToday=dateKey(),realNow=realToday+'T14:00:00.000Z';
+  const expIn25=(()=>{const d=new Date(realToday+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+25);return d.toISOString().slice(0,10);})();
+  s.visits[0].date=realToday;
   // Entrada de lote integrada atomicamente ao Financeiro (despesa variável já paga via Pix)
   await handleOperationsAction('lot-save',{
     operationId:'buy-dysport-op',
-    today,
-    now,
+    today:realToday,
+    now:realNow,
     id:'lot-dys-paid',
     productId:'dysport-300',
     code:'DYS-NF900',
-    expiry:'2027-01-02', // vence em 25 dias (<= 30d)
+    expiry:expIn25, // vence em 25 dias relativos ao relógio atual (<= 30d)
     quantity:'300',
     unitCost:600,
     supplier:'Distribuidora Oficial',
     reason:'NF 900',
-    financeExpense:{amount:180000,category:'variavel',dueDate:today,paidNow:true,method:'Pix',paidDate:today},
+    financeExpense:{amount:180000,category:'variavel',dueDate:realToday,paidNow:true,method:'Pix',paidDate:realToday},
   },{mutate:async fn=>fn(s)});
 
   assert.equal(s.expenses.length,1);
@@ -301,9 +304,9 @@ test('painel executivo do estoque, rastreabilidade ANVISA e compra de lote lanç
   s.visits[0].procedureId='proc-toxina';
   s.visits[0].procedureVersion=1;
   s.visits[0].procedureSnapshot=structuredClone(s.procedures.find(p=>p.id==='proc-toxina'));
-  completeVisit(s,{...op('use-dys-anvisa'),visitId:'demo-consulta',procedureId:'proc-toxina',consumptions:[{lotId:'lot-dys-paid',quantity:'140',reason:'Terço superior Speywood'}]});
+  completeVisit(s,{operationId:'use-dys-anvisa',today:realToday,now:realNow,visitId:'demo-consulta',procedureId:'proc-toxina',consumptions:[{lotId:'lot-dys-paid',quantity:'140',reason:'Terço superior Speywood'}]});
 
-  const metrics=stockExecutiveMetrics(s,today);
+  const metrics=stockExecutiveMetrics(s,realToday);
   assert.equal(metrics.validLotsCount,1);
   assert.equal(metrics.openVials,1);
   assert.equal(metrics.exp30,1);
@@ -332,7 +335,7 @@ test('painel executivo do estoque, rastreabilidade ANVISA e compra de lote lanç
   assert.ok(traceModal.body.includes(s.patients.find(p=>p.id==='demo-marina').name));
 
   // CSV da posição atual e lote pré-selecionado
-  const csvRows=stockPositionCSVRows(s,today);
+  const csvRows=stockPositionCSVRows(s,realToday);
   assert.equal(csvRows.length,2);
   assert.equal(csvRows[1][3],'DYS-NF900');
   assert.ok(lotForm(s,{productId:'dysport-300'}).body.includes('value="dysport-300" selected'));
